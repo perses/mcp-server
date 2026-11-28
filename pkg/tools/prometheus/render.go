@@ -161,7 +161,7 @@ func (p *panels) render(ctx context.Context, input RenderPanelsInput) (*RenderPa
 		return nil, err
 	}
 
-	datasource, err := p.resolver.resolve(input.Datasource)
+	datasource, err := p.resolver.Resolve(input.Datasource)
 	if err != nil {
 		return nil, err
 	}

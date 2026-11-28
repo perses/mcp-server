@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/perses/mcp-server/pkg/tools/internal/dsproxy"
 	promv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/common/model"
 )
@@ -77,7 +78,7 @@ func (p *panels) queryData(ctx context.Context, input QueryDataInput) (map[strin
 		}
 	}
 
-	datasource, err := p.resolver.resolve(input.Datasource)
+	datasource, err := p.resolver.Resolve(input.Datasource)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +94,7 @@ func (p *panels) queryData(ctx context.Context, input QueryDataInput) (map[strin
 	} else {
 		value, warnings, infos, err = promAPI.Query(ctx, input.Query, at)
 	}
-	if errors.Is(err, errTooMuchData) {
+	if errors.Is(err, dsproxy.ErrResponseTooLarge) {
 		return nil, fmt.Errorf("the result is too large to display (over %d MiB): aggregate the query (e.g. sum by, "+
 			"topk) or shorten the time range", maxBodyBytes>>20)
 	}

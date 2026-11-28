@@ -104,7 +104,7 @@ func (p *prometheus) query(ctx context.Context, input QueryInput) (*queryOutput,
 		return nil, fmt.Errorf("invalid type '%s': use '%s' or '%s'", input.Type, instantQuery, rangeQuery)
 	}
 
-	datasource, err := p.resolver.resolve(input.Datasource)
+	datasource, err := p.resolver.Resolve(input.Datasource)
 	if err != nil {
 		return nil, err
 	}

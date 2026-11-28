@@ -23,6 +23,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/perses/mcp-server/pkg/tools"
+	"github.com/perses/mcp-server/pkg/tools/internal/dsproxy"
 	"github.com/perses/mcp-server/pkg/tools/resource"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
 )
@@ -37,12 +38,12 @@ const (
 
 type prometheus struct {
 	client   apiClient.ClientInterface
-	resolver *resolver
+	resolver *dsproxy.Resolver[resolvedDatasource]
 	now      func() time.Time
 }
 
 func New(client apiClient.ClientInterface) resource.Resource {
-	return &prometheus{client: client, resolver: newResolver(client), now: time.Now}
+	return &prometheus{client: client, resolver: dsproxy.NewResolver(client, prometheusDatasourceKind, "Prometheus", newResolvedDatasource), now: time.Now}
 }
 
 func (p *prometheus) GetTools() []*tools.Tool {
