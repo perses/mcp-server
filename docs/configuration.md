@@ -143,6 +143,7 @@ ignored. The MCP server refuses to start if a name is unknown.
 | `datasource`         | [Project datasources](./tools.md#datasources)                         |
 | `globaldatasource`   | [Global datasources](./tools.md#datasources)                          |
 | `prometheus`         | [Prometheus](./tools.md#prometheus)                                   |
+| `loki`               | [Loki](./tools.md#loki)                                               |
 | `variable`           | [Project variables](./tools.md#variables)                             |
 | `globalvariable`     | [Global variables](./tools.md#variables)                              |
 | `role`               | [Project roles](./tools.md#roles-and-role-bindings)                   |

@@ -29,6 +29,7 @@ import (
 
 	"github.com/perses/mcp-server/pkg/mcpapp"
 	"github.com/perses/mcp-server/pkg/tools"
+	"github.com/perses/mcp-server/pkg/tools/loki"
 	"github.com/perses/mcp-server/pkg/tools/prometheus"
 )
 
@@ -277,5 +278,40 @@ func TestNewWithoutThePanelsView(t *testing.T) {
 	}
 	if _, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: prometheus.PanelsViewURI}); err == nil {
 		t.Errorf("the resource %s is registered without its view", prometheus.PanelsViewURI)
+	}
+}
+
+func TestLokiToolSelection(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		resources []string
+		want      []string
+	}{
+		{name: "default resources", want: []string{loki.ListLabelNamesToolName, loki.ListLabelValuesToolName, loki.TopStreamsToolName}},
+		{name: "Loki only", resources: []string{"loki"}, want: []string{loki.ListLabelNamesToolName, loki.ListLabelValuesToolName, loki.TopStreamsToolName}},
+		{name: "Loki excluded", resources: []string{"prometheus"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			task, err := New(Config{
+				ReadOnly:         true,
+				AllowedResources: tt.resources,
+				PersesServer:     config.RestConfigClient{URL: common.MustParseURL("http://127.0.0.1:1")},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, tool := range task.(*server).tools.selected {
+				if tool.ResourceType == tools.LokiResource {
+					got = append(got, tool.MCPTool.Name)
+					if !tool.MCPTool.Annotations.ReadOnlyHint {
+						t.Errorf("%s is missing the read-only annotation", tool.MCPTool.Name)
+					}
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("selected Loki tools = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

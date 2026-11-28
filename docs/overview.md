@@ -115,6 +115,8 @@ For Prometheus datasources, [dedicated tools](./tools.md#prometheus) list the me
 get the metadata of metrics and run PromQL queries. They return compact results, for example statistics per series
 instead of raw points for range queries, and use the default Prometheus datasource when none is given.
 
+The [Loki tools](./tools.md#loki) discover stream labels and values and rank streams by log entry count.
+
 ### Migrate Grafana dashboards
 
 The tool `perses_migrate_dashboard` converts a Grafana dashboard into a Perses dashboard, using the

@@ -46,6 +46,7 @@ const (
 	SchemaResource             Resource = "schema"
 	ValidateResource           Resource = "validate"
 	PrometheusResource         Resource = "prometheus"
+	LokiResource               Resource = "loki"
 )
 
 var ValidResources = []Resource{
@@ -65,6 +66,7 @@ var ValidResources = []Resource{
 	SchemaResource,
 	ValidateResource,
 	PrometheusResource,
+	LokiResource,
 }
 
 // Tool represents an MCP tool with metadata about write access requirements

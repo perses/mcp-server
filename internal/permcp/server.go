@@ -36,6 +36,7 @@ import (
 	"github.com/perses/mcp-server/pkg/tools/globalrole"
 	"github.com/perses/mcp-server/pkg/tools/globalrolebinding"
 	"github.com/perses/mcp-server/pkg/tools/globalvariable"
+	"github.com/perses/mcp-server/pkg/tools/loki"
 	"github.com/perses/mcp-server/pkg/tools/migrate"
 	"github.com/perses/mcp-server/pkg/tools/plugin"
 	"github.com/perses/mcp-server/pkg/tools/project"
@@ -170,6 +171,7 @@ func buildTools(persesClient apiclient.ClientInterface, panelsView string) []*to
 		migrate.New(persesClient),
 		prometheus.New(v1Client),
 		prometheus.NewPanels(persesClient, panelsView),
+		loki.New(v1Client),
 	}
 
 	var allTools []*tools.Tool

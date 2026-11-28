@@ -352,6 +352,37 @@ edit `ui/mcp-apps` and run `make build`. To see the view in an MCP Apps host (Cl
 Code, the basic-host of ext-apps...), see
 [Testing locally](https://github.com/perses/mcp-server/tree/main/ui/mcp-apps#testing-locally).
 
+## Loki
+
+Resource: `loki`
+
+The Loki tools use the Perses datasource proxy and are available in read-only mode. Perses applies the datasource's
+allowed endpoints and supplies its configured credentials to Loki.
+
+| Tool | Description | Required parameters | Optional parameters |
+|------|-------------|---------------------|---------------------|
+| `perses_list_loki_label_names` | List stream label names | | `datasource`, `match`, `since`, `end`, `search`, `limit` |
+| `perses_list_loki_label_values` | List values for a stream label | `label` | `datasource`, `match`, `since`, `end`, `search`, `limit` |
+| `perses_top_loki_streams` | Rank streams by log entry count | `match` | `datasource`, `since`, `end`, `limit` |
+
+Pass `datasource: {name}` for a global datasource or `datasource: {name, project}` for a project datasource.
+With no name, the tools try a default Loki datasource in the given project, then a global default. If neither is
+set, the tools use the only proxied Loki datasource in scope, or report which datasources you can choose from.
+Each call requires a `LokiDatasource` configured with a proxy.
+
+`match` takes one LogQL stream selector such as `{namespace="production"}`. `since` sets the window length
+and defaults to `1h`. To query a historical window, pass its `end` as an RFC 3339 timestamp.
+
+Label lists use `GET /loki/api/v1/labels` and `GET /loki/api/v1/label/<label>/values`. Results are sorted and
+deduplicated. `search` filters the results by a case-insensitive substring. The result includes `total` after
+filtering, `returned` and `truncated`. Loki may scan a wider interval than the requested window. The default
+limit is 100 and the maximum is 500.
+
+The top streams tool uses `GET /loki/api/v1/query` to evaluate `topk(limit, count_over_time(selector[since]))`
+at the window's end. It returns the time range, stream labels and log entry counts in descending order, plus any
+warnings from Loki.
+The default limit is 10 and the maximum is 50. Both discovery and summary calls cap the proxy response at 1 MiB.
+
 ## Variables
 
 Resources: `globalvariable` for the tools `*_global_variable*`, `variable` for the tools `*_project_variable*`.
