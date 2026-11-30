@@ -21,7 +21,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/prometheus/common/model"
 )
@@ -63,7 +62,7 @@ func TestResolve(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			perses := newFakePerses(t, nil)
 			perses.datasources = tt.datasources
-			got, err := newTestPrometheus(t, perses).resolver.resolve(tt.input)
+			got, err := newTestPrometheus(t, perses).resolver.Resolve(tt.input)
 			if len(tt.wantErr) > 0 {
 				if err == nil {
 					t.Fatalf("Resolve() = %+v, want an error", got)
@@ -92,7 +91,7 @@ func TestResolvePluginSpec(t *testing.T) {
 		{Name: "unset", Kind: prometheusDatasourceKind},
 	}
 	resolver := newTestPrometheus(t, perses).resolver
-	set, err := resolver.resolve(&DatasourceRef{Name: "set"})
+	set, err := resolver.Resolve(&DatasourceRef{Name: "set"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,35 +101,13 @@ func TestResolvePluginSpec(t *testing.T) {
 	if warnings := set.warnings(); len(warnings) != 1 || !strings.Contains(warnings[0], "'tenant'") {
 		t.Errorf("warnings = %v, want one about tenant", warnings)
 	}
-	unset, err := resolver.resolve(&DatasourceRef{Name: "unset"})
+	unset, err := resolver.Resolve(&DatasourceRef{Name: "unset"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Like in the Perses UI, the scrape interval defaults to 1m.
 	if unset.scrapeInterval != time.Minute || unset.queryParams != nil || unset.warnings() != nil {
 		t.Errorf("resolved = %+v", unset)
-	}
-}
-
-func TestResolveCache(t *testing.T) {
-	perses := newFakePerses(t, nil)
-	resolver := newTestPrometheus(t, perses).resolver
-	now := time.Now()
-	resolver.now = func() time.Time { return now }
-	for range 3 {
-		if _, err := resolver.resolve(nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if count := len(perses.Received()); count != 1 {
-		t.Errorf("%d Perses requests, want 1", count)
-	}
-	now = now.Add(cacheTTL + time.Second)
-	if _, err := resolver.resolve(nil); err != nil {
-		t.Fatal(err)
-	}
-	if count := len(perses.Received()); count != 2 {
-		t.Errorf("%d Perses requests after expiry, want 2", count)
 	}
 }
 
@@ -349,7 +326,7 @@ func TestResolveEmptyScrapeInterval(t *testing.T) {
 		{Name: "invalid", Kind: prometheusDatasourceKind, PluginSpec: map[string]any{"proxy": proxySpec, "scrapeInterval": "fast"}},
 	}
 	resolver := newTestPrometheus(t, perses).resolver
-	cleared, err := resolver.resolve(&DatasourceRef{Name: "cleared"})
+	cleared, err := resolver.Resolve(&DatasourceRef{Name: "cleared"})
 	if err != nil {
 		t.Fatalf("resolve() error: %v", err)
 	}
@@ -359,7 +336,7 @@ func TestResolveEmptyScrapeInterval(t *testing.T) {
 
 	// Without default, the error of a datasource that can't be used is its own, not a missing proxy.
 	perses.datasources = perses.datasources[1:]
-	_, err = resolver.resolve(nil)
+	_, err = resolver.Resolve(nil)
 	if err == nil || !strings.Contains(err.Error(), "invalid plugin spec of global datasource 'invalid'") || strings.Contains(err.Error(), "proxy") {
 		t.Errorf("error = %v, want the invalid plugin spec", err)
 	}
@@ -369,7 +346,7 @@ func TestResolveProjectDefaultWithoutGlobalAccess(t *testing.T) {
 	perses := newFakePerses(t, nil)
 	perses.datasources = []testDatasource{{Name: "local", Project: "demo", Kind: prometheusDatasourceKind, Default: true}}
 	perses.forbidGlobalList = true
-	got, err := newTestPrometheus(t, perses).resolver.resolve(&DatasourceRef{Project: "demo"})
+	got, err := newTestPrometheus(t, perses).resolver.Resolve(&DatasourceRef{Project: "demo"})
 	if err != nil {
 		t.Fatalf("resolve() error: %v", err)
 	}
@@ -387,7 +364,7 @@ func TestResolveProjectWithoutDefaultWithoutGlobalAccess(t *testing.T) {
 	perses := newFakePerses(t, nil)
 	perses.datasources = []testDatasource{{Name: "local", Project: "demo", Kind: prometheusDatasourceKind}}
 	perses.forbidGlobalList = true
-	got, err := newTestPrometheus(t, perses).resolver.resolve(&DatasourceRef{Project: "demo"})
+	got, err := newTestPrometheus(t, perses).resolver.Resolve(&DatasourceRef{Project: "demo"})
 	if err != nil {
 		t.Fatalf("resolve() error: %v", err)
 	}
@@ -403,7 +380,7 @@ func TestResolveProjectAmbiguousWithoutGlobalAccess(t *testing.T) {
 		{Name: "b", Project: "demo", Kind: prometheusDatasourceKind},
 	}
 	perses.forbidGlobalList = true
-	_, err := newTestPrometheus(t, perses).resolver.resolve(&DatasourceRef{Project: "demo"})
+	_, err := newTestPrometheus(t, perses).resolver.Resolve(&DatasourceRef{Project: "demo"})
 	if err == nil || !strings.Contains(err.Error(), "available Prometheus datasources: a (project demo), b (project demo)") {
 		t.Fatalf("resolve() error = %v, want the available datasources", err)
 	}
@@ -412,66 +389,8 @@ func TestResolveProjectAmbiguousWithoutGlobalAccess(t *testing.T) {
 func TestResolveEmptyProjectWithoutGlobalAccess(t *testing.T) {
 	perses := newFakePerses(t, nil)
 	perses.forbidGlobalList = true
-	_, err := newTestPrometheus(t, perses).resolver.resolve(&DatasourceRef{Project: "empty"})
+	_, err := newTestPrometheus(t, perses).resolver.Resolve(&DatasourceRef{Project: "empty"})
 	if err == nil || !strings.Contains(err.Error(), "error listing the global datasources") {
 		t.Fatalf("resolve() error = %v, want the error of the global list", err)
-	}
-}
-
-func TestResolveCacheEvictsExpiredEntries(t *testing.T) {
-	resolver := newTestPrometheus(t, newFakePerses(t, nil)).resolver
-	now := testNow
-	resolver.now = func() time.Time { return now }
-	for _, ref := range []*DatasourceRef{{Name: "prom"}, {Name: "prom", Project: "demo"}, {Project: "demo"}} {
-		if _, err := resolver.resolve(ref); err != nil {
-			t.Fatal(err)
-		}
-	}
-	now = now.Add(2 * cacheTTL)
-	if _, err := resolver.resolve(nil); err != nil {
-		t.Fatal(err)
-	}
-	resolver.mutex.Lock()
-	defer resolver.mutex.Unlock()
-	if len(resolver.cache) != 1 {
-		t.Errorf("the cache has %d entries, want 1: the expired entries are kept", len(resolver.cache))
-	}
-}
-
-func TestErrorMessageKeepsValidUTF8(t *testing.T) {
-	got := errorMessage([]byte("a" + strings.Repeat("é", maxErrorLength)))
-	if !utf8.ValidString(got) || !strings.HasSuffix(got, "...") {
-		t.Errorf("errorMessage() = %q, want valid UTF-8 ending with ...", got)
-	}
-	// A short body that is not UTF-8, e.g. a Latin-1 error page.
-	if got = errorMessage([]byte("caf\xe9 down")); got != "caf down" {
-		t.Errorf("errorMessage() = %q, want the invalid bytes removed", got)
-	}
-}
-
-func TestResolveCacheRefreshesTheSettings(t *testing.T) {
-	perses := newFakePerses(t, nil)
-	perses.datasources = []testDatasource{{Name: "prom", Kind: prometheusDatasourceKind, Default: true, ScrapeInterval: "30s", QueryParams: map[string]string{"dedup": "true"}}}
-	resolver := newTestPrometheus(t, perses).resolver
-	now := time.Now()
-	resolver.now = func() time.Time { return now }
-	if _, err := resolver.resolve(nil); err != nil {
-		t.Fatal(err)
-	}
-	perses.datasources = []testDatasource{{Name: "prom", Kind: prometheusDatasourceKind, Default: true, ScrapeInterval: "2m", QueryParams: map[string]string{"dedup": "false"}}}
-	cached, err := resolver.resolve(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cached.scrapeInterval != 30*time.Second || cached.queryParams["dedup"] != "true" {
-		t.Errorf("cached = %+v, want the settings of the first resolution", cached)
-	}
-	now = now.Add(cacheTTL + time.Second)
-	refreshed, err := resolver.resolve(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if refreshed.scrapeInterval != 2*time.Minute || refreshed.queryParams["dedup"] != "false" {
-		t.Errorf("refreshed = %+v, want the new settings", refreshed)
 	}
 }

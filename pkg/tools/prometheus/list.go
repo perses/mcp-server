@@ -22,6 +22,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/perses/mcp-server/pkg/tools/internal/dsproxy"
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/common/model"
 	"golang.org/x/sync/errgroup"
@@ -162,7 +163,7 @@ func (p *prometheus) list(ctx context.Context, request listRequest) (*listing, e
 	if err != nil {
 		return nil, err
 	}
-	datasource, err := p.resolver.resolve(request.datasource)
+	datasource, err := p.resolver.Resolve(request.datasource)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +187,7 @@ func (p *prometheus) list(ctx context.Context, request listRequest) (*listing, e
 			values = append(values, string(value))
 		}
 	}
-	if errors.Is(err, errTooMuchData) {
+	if errors.Is(err, dsproxy.ErrResponseTooLarge) {
 		return nil, errListTooLarge
 	}
 	if err != nil {
@@ -425,7 +426,7 @@ func (p *prometheus) getMetricMetadata(ctx context.Context, input GetMetricMetad
 	if len(input.Metrics) > maxMetadataMetrics {
 		return nil, fmt.Errorf("too many metrics: at most %d per call", maxMetadataMetrics)
 	}
-	datasource, err := p.resolver.resolve(input.Datasource)
+	datasource, err := p.resolver.Resolve(input.Datasource)
 	if err != nil {
 		return nil, err
 	}

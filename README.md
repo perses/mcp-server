@@ -93,6 +93,7 @@ The `resources` field accepts the following resource names (case-insensitive, co
 | `schema` | Plugin schema tools (requires Perses v0.55+) |
 | `validate` | Dashboard and variable validation tools |
 | `prometheus` | Prometheus metric discovery and query tools |
+| `loki` | Loki label discovery and stream summaries |
 
 #### Environment Variables
 
@@ -485,6 +486,20 @@ optional: the default Prometheus datasource is used when it is omitted.
 `perses_render_panels` is an [MCP App](https://modelcontextprotocol.io/docs/extensions/apps): the clients that support
 MCP Apps display the live Perses panels inline in the chat, the other clients get statistics of the series. See
 [Prometheus tools](./docs/tools.md#prometheus) and [Panels](./docs/tools.md#panels) for details.
+
+### Loki
+
+Resource: `loki`
+
+These read-only tools discover labels and summarize streams through the Perses datasource proxy.
+
+| Tool | Description | Required parameters |
+|------|-------------|---------------------|
+| `perses_list_loki_label_names` | List stream label names | |
+| `perses_list_loki_label_values` | List values for a stream label | `label` |
+| `perses_top_loki_streams` | Rank streams by log entry count over a time window | `match` |
+
+See [Loki tools](./docs/tools.md#loki) for datasource selection, inputs and results.
 
 ### Roles
 
