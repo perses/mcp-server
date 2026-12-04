@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/google/jsonschema-go v0.4.3
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/perses/common v0.34.0
 	github.com/perses/perses v0.55.1-0.20261026072743-c4a2e03ca959
 	github.com/perses/plugins/prometheus v0.59.1
