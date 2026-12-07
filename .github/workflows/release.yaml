@@ -58,6 +58,17 @@ jobs:
         with:
           distribution: goreleaser
           install-only: true
+      - name: Select the server tags for goreleaser
+        # The sdk module is tagged sdk/vX.Y.Z on the commit of each server release vX.Y.Z (see below): only the server tags
+        # must be used by goreleaser.
+        run: |
+          if ! current="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null)"; then
+            exit 0
+          fi
+          echo "GORELEASER_CURRENT_TAG=${current}" >> "${GITHUB_ENV}"
+          if previous="$(git describe --tags --abbrev=0 --match 'v*' "${current}^" 2>/dev/null)"; then
+            echo "GORELEASER_PREVIOUS_TAG=${previous}" >> "${GITHUB_ENV}"
+          fi
       - name: Build Go binaries and docker images
         run: make cross-build
       - name: Publish Release and binaries
@@ -69,3 +80,15 @@ jobs:
         run: make cross-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag the sdk module
+        ## The sdk module (contract of the datasource plugins) is released with the server: vX.Y.Z also tags sdk/vX.Y.Z.
+        if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'v') }}
+        run: |
+          tag="sdk/${GITHUB_REF_NAME}"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
+            git tag "${tag}" "${GITHUB_SHA}"
+            git push origin "refs/tags/${tag}"
+          fi
+          # Ask the Go module proxy to fetch the new version, so that the plugins can require it right away.
+          curl --fail --silent --show-error --retry 5 --retry-all-errors \
+            "https://proxy.golang.org/github.com/perses/mcp-server/sdk/@v/${GITHUB_REF_NAME}.info"

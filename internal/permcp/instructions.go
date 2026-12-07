@@ -23,13 +23,18 @@ import (
 	"github.com/perses/mcp-server/pkg/tools/dashboard"
 	"github.com/perses/mcp-server/pkg/tools/datasource"
 	"github.com/perses/mcp-server/pkg/tools/globaldatasource"
-	"github.com/perses/mcp-server/pkg/tools/prometheus"
+	"github.com/perses/mcp-server/pkg/tools/panels"
+	"github.com/perses/mcp-server/sdk/toolset"
 )
 
 // buildInstructions returns the server instructions sent to every client on initialize: what Perses is and how to
 // answer questions about monitored systems. They only mention the registered tools. They describe the order and the
 // choice of the tools: what a tool does and its parameters are in its description.
-func buildInstructions(registered []*tools.Tool) string {
+//
+// The steps about the monitored systems are the steps of the datasource toolsets, framed by the steps of the server:
+// the choice of the datasource first, the panels last. They are left out when no toolset has steps. The toolsets may
+// mention the raw datasource proxy tools (toolset.GlobalDatasourceProxyToolName, ...) when they are registered.
+func buildInstructions(toolsets []*toolset.Toolset, registered []*tools.Tool) string {
 	names := set.New[string]()
 	for _, tool := range registered {
 		names.Add(tool.MCPTool.Name)
@@ -49,8 +54,13 @@ func buildInstructions(registered []*tools.Tool) string {
 	b.WriteString("Perses is an open-source observability dashboard tool. " +
 		"This server gives access to Perses resources.\n")
 
-	// The Prometheus tools are all read-only tools of the same resource: they are all registered or none is.
-	if !names.Contains(prometheus.QueryToolName) {
+	var toolsetSteps []string
+	for _, ts := range toolsets {
+		if ts.Instructions != nil {
+			toolsetSteps = append(toolsetSteps, ts.Instructions(names.Contains)...)
+		}
+	}
+	if len(toolsetSteps) == 0 {
 		return b.String()
 	}
 
@@ -60,24 +70,11 @@ func buildInstructions(registered []*tools.Tool) string {
 	}
 	datasourceStep += "."
 
-	queryStep := fmt.Sprintf("Query with `%s`", prometheus.QueryToolName)
-	if proxyTools := code(globaldatasource.QueryToolName, datasource.QueryToolName); len(proxyTools) > 0 {
-		queryStep += ", not the raw datasource proxy " + strings.Join(proxyTools, " or ")
-	}
-	queryStep += fmt.Sprintf(". For a past time range, pass the same `time_range` to `%s`, `%s` and `%s`.",
-		prometheus.ListMetricNamesToolName, prometheus.ListLabelNamesToolName, prometheus.ListLabelValuesToolName)
-
-	steps := []string{
-		datasourceStep,
-		fmt.Sprintf("Before writing PromQL, check the metric and label names with `%s`, `%s` and `%s`, and the metric "+
-			"types with `%s`.", prometheus.ListMetricNamesToolName, prometheus.ListLabelNamesToolName,
-			prometheus.ListLabelValuesToolName, prometheus.GetMetricMetadataToolName),
-		queryStep,
-	}
-	if names.Contains(prometheus.RenderPanelsToolName) {
+	steps := append([]string{datasourceStep}, toolsetSteps...)
+	if names.Contains(panels.RenderPanelsToolName) {
 		steps = append(steps, fmt.Sprintf("When a chart or a table helps the user, show the data with `%s`: it "+
 			"returns statistics of the series, and clients that support MCP Apps display the panels.",
-			prometheus.RenderPanelsToolName))
+			panels.RenderPanelsToolName))
 	}
 	b.WriteString("\nTo answer questions about monitored systems (metrics):\n")
 	for i, step := range steps {

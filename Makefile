@@ -44,7 +44,8 @@ cross-release: checkmcpapps generate-goreleaser
 .PHONY: checkstyle
 checkstyle:
 	@echo ">> checking Go code style"
-	$(GOCI) run --timeout 5m		
+	$(GOCI) run --timeout 5m
+	cd sdk && $(GOCI) run --timeout 5m
 
 .PHONY: checkformat
 checkformat:
@@ -55,12 +56,14 @@ checkformat:
 checkunused:
 	@echo ">> running check for unused/missing packages in go.mod"
 	go mod tidy
-	@git diff --exit-code -- go.sum go.mod
+	cd sdk && go mod tidy
+	@git diff --exit-code -- go.sum go.mod sdk/go.sum sdk/go.mod
 	
 .PHONY: test
 test:
 	@echo ">> running all tests"
-	$(GO) test -count=1 -v ./...	
+	$(GO) test -count=1 -v ./...
+	cd sdk && $(GO) test -count=1 -v ./...
 
 # Installs the dependencies of the views once, again only when package-lock.json changed: npm ci writes
 # node_modules/.package-lock.json.

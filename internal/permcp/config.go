@@ -97,7 +97,8 @@ func (c *Config) Verify() error {
 }
 
 func (c *Config) validateAllowedResources() error {
-	validSet := set.New(tools.ValidResources...)
+	valid := validResources()
+	validSet := set.New(valid...)
 	var invalid []string
 	for _, rs := range c.AllowedResources {
 		if !validSet.Contains(tools.Resource(rs)) {
@@ -106,8 +107,8 @@ func (c *Config) validateAllowedResources() error {
 	}
 
 	if len(invalid) > 0 {
-		validNames := make([]string, len(tools.ValidResources))
-		for i, r := range tools.ValidResources {
+		validNames := make([]string, len(valid))
+		for i, r := range valid {
 			validNames[i] = string(r)
 		}
 		return fmt.Errorf("invalid resource(s): %s. Valid resources are: %s",

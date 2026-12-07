@@ -45,11 +45,11 @@ const (
 	MigrateResource            Resource = "migrate"
 	SchemaResource             Resource = "schema"
 	ValidateResource           Resource = "validate"
-	PrometheusResource         Resource = "prometheus"
-	LokiResource               Resource = "loki"
 )
 
-var ValidResources = []Resource{
+// CoreResources are the resources of the tools of the server. The datasource toolsets add theirs (e.g. prometheus,
+// loki): their names.
+var CoreResources = []Resource{
 	DashboardResource,
 	EphemeralDashboardResource,
 	DatasourceResource,
@@ -65,8 +65,6 @@ var ValidResources = []Resource{
 	MigrateResource,
 	SchemaResource,
 	ValidateResource,
-	PrometheusResource,
-	LokiResource,
 }
 
 // Tool represents an MCP tool with metadata about write access requirements

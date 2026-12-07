@@ -199,6 +199,8 @@ These read-only tools discover and query the metrics of the Prometheus datasourc
 `perses_query_*_datasource` (credentials injected by Perses, `allowedEndpoints` enforced), but return compact JSON
 instead of the raw response: a range query over 6 hours returning 61 series is about 3 KB with
 `perses_query_prometheus` (top 20 series, statistics) and 240 KB with `perses_query_global_datasource` (raw points).
+The tools are a datasource toolset
+([`pkg/tools/prometheus/mcptools`](../pkg/tools/prometheus/mcptools)).
 
 | Tool                                    | Description                                              | Required parameters | Optional parameters                                                                       |
 |-----------------------------------------|----------------------------------------------------------|---------------------|-------------------------------------------------------------------------------------------|
@@ -358,6 +360,8 @@ Resource: `loki`
 
 The Loki tools use the Perses datasource proxy and are available in read-only mode. Perses applies the datasource's
 allowed endpoints and supplies its configured credentials to Loki.
+The tools are a datasource toolset
+([`pkg/tools/loki/mcptools`](../pkg/tools/loki/mcptools)).
 
 | Tool | Description | Required parameters | Optional parameters |
 |------|-------------|---------------------|---------------------|

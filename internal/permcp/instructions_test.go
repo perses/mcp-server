@@ -21,10 +21,6 @@ import (
 	"slices"
 	"testing"
 
-	apiclient "github.com/perses/perses/pkg/client/api"
-	"github.com/perses/perses/pkg/client/perseshttp"
-	"github.com/perses/spec/go/common"
-
 	"github.com/perses/mcp-server/pkg/tools"
 )
 
@@ -46,8 +42,11 @@ func withPanelsView(t *testing.T, view string) {
 
 func allTestTools(t *testing.T) []*tools.Tool {
 	t.Helper()
-	client := apiclient.NewWithClient(&perseshttp.RESTClient{BaseURL: common.MustParseURL("http://127.0.0.1:1")})
-	return buildTools(client, testPanelsView)
+	all, err := buildTools(testClient(), datasourceToolsets(), testPanelsView)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all
 }
 
 func toolNames(selected []*tools.Tool) []string {
@@ -87,7 +86,7 @@ func TestBuildInstructions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			selected := selectTools(all, tt.cfg).selected
-			instructions := buildInstructions(selected)
+			instructions := buildInstructions(datasourceToolsets(), selected)
 
 			golden := filepath.Clean(filepath.Join("testdata", "instructions", tt.name+".md"))
 			if *updateGolden {
