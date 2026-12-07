@@ -179,4 +179,13 @@ The server registers the toolsets of [`internal/permcp/toolsets.go`](../internal
 
 ## Versioning
 
-The module is tagged `sdk/vX.Y.Z` with each server release `vX.Y.Z`: a plugin requiring the sdk `vX.Y.Z` works with the server `vX.Y.Z` and later ones. While its major version is v0, the contract may change between minor versions: the plugins and the server update together.
+The module has its own version, independent of the server's, like the plugins of [perses/plugins](https://github.com/perses/plugins/blob/main/RELEASE.md). While its major version is v0, the contract may change between minor versions: the plugins and the server update together.
+
+The server always builds with the `sdk/` of its own revision (`replace` in its `go.mod`). The versions are for the plugins: when they need a change of the sdk, a maintainer tags the commit of `main` that contains it:
+
+```bash
+git tag sdk/vX.Y.Z <commit>
+git push origin sdk/vX.Y.Z
+```
+
+Dependabot then proposes the new version in perses/plugins.

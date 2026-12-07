@@ -145,7 +145,7 @@ require (
 
 ignore ./ui/mcp-apps/node_modules
 
-// The sdk module (sdk/toolset: contract of the datasource plugins, sdk/runtime: its host side) is tagged sdk/vX.Y.Z with
-// each server release, for the plugins. The server always uses the sdk of its own revision: this replace is permanent,
-// as the server is built from the repository (a module with a replace can't be installed with go install module@version).
+// The sdk module (sdk/toolset: contract of the datasource plugins, sdk/runtime: its host side) has its own versions
+// (sdk/vX.Y.Z tags) for the plugins. The server always uses the sdk of its own revision: this replace is permanent, as the
+// server is built from the repository (a module with a replace can't be installed with go install module@version).
 replace github.com/perses/mcp-server/sdk => ./sdk
