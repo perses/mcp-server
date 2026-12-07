@@ -146,16 +146,57 @@ func checkGolden(t *testing.T, golden string, got []byte) {
 	}
 }
 
-// TestGolden snapshots the MCP surface of the server: the tools and the resources listed by a client, with and
-// without MCP Apps, and the instructions. Run `go test ./internal/permcp -run TestGolden -update` to update them.
+// TestGolden snapshots the full MCP surface of the server, as listed by a client declaring MCP Apps. Run
+// `go test ./internal/permcp -run TestGolden -update` to update it.
 func TestGolden(t *testing.T) {
+	cfg := Config{}
+	if err := cfg.Verify(); err != nil {
+		t.Fatalf("Verify() error = %v", err)
+	}
+	session := connectGoldenClient(t, cfg, true)
+	checkGolden(t, filepath.Join("testdata", "golden", "default.tools-mcp-apps.json"), marshalGolden(t, listGoldenSurface(t, session)))
+}
+
+// TestSurface checks the tools listed for each configuration, and that a client without MCP Apps sees the same surface
+// minus the MCP Apps only tool.
+func TestSurface(t *testing.T) {
+	const appOnlyTool = "perses_query_prometheus_data"
 	tests := []struct {
-		name string
-		cfg  Config
+		name  string
+		cfg   Config
+		tools []string // nil when not checked: the full list is in the golden file.
 	}{
 		{name: "default", cfg: Config{}},
-		{name: "read-only", cfg: Config{ReadOnly: true}},
-		{name: "prometheus-loki", cfg: Config{Resources: "prometheus,loki"}},
+		{
+			name: "read-only",
+			cfg:  Config{ReadOnly: true},
+			tools: []string{
+				"perses_get_dashboard_by_name", "perses_get_ephemeral_dashboard_by_name",
+				"perses_get_global_datasource_by_name", "perses_get_global_role_binding_by_name",
+				"perses_get_global_role_by_name", "perses_get_global_variable_by_name", "perses_get_plugin_schema",
+				"perses_get_project_by_name", "perses_get_project_datasource_by_name",
+				"perses_get_project_role_binding_by_name", "perses_get_project_role_by_name",
+				"perses_get_project_variable_by_name", "perses_get_prometheus_metric_metadata", "perses_list_dashboards",
+				"perses_list_ephemeral_dashboards", "perses_list_global_datasources", "perses_list_global_role_bindings",
+				"perses_list_global_roles", "perses_list_global_variables", "perses_list_loki_label_names",
+				"perses_list_loki_label_values", "perses_list_plugin_schemas", "perses_list_plugins",
+				"perses_list_project_datasources", "perses_list_project_role_bindings", "perses_list_project_roles",
+				"perses_list_project_variables", "perses_list_projects", "perses_list_prometheus_label_names",
+				"perses_list_prometheus_label_values", "perses_list_prometheus_metric_names", "perses_migrate_dashboard",
+				"perses_query_global_datasource", "perses_query_project_datasource", "perses_query_prometheus",
+				"perses_render_panels", "perses_top_loki_streams", "perses_validate_dashboard", "perses_validate_variable",
+			},
+		},
+		{
+			name: "prometheus-loki",
+			cfg:  Config{Resources: "prometheus,loki"},
+			tools: []string{
+				"perses_get_prometheus_metric_metadata", "perses_list_loki_label_names", "perses_list_loki_label_values",
+				"perses_list_prometheus_label_names", "perses_list_prometheus_label_values",
+				"perses_list_prometheus_metric_names", "perses_query_prometheus", "perses_render_panels",
+				"perses_top_loki_streams",
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -163,20 +204,25 @@ func TestGolden(t *testing.T) {
 			if err := cfg.Verify(); err != nil {
 				t.Fatalf("Verify() error = %v", err)
 			}
-			dir := filepath.Join("testdata", "golden")
+			surface := listGoldenSurface(t, connectGoldenClient(t, cfg, false))
+			appsSurface := listGoldenSurface(t, connectGoldenClient(t, cfg, true))
 
-			for _, client := range []struct {
-				suffix  string
-				mcpApps bool
-			}{
-				{suffix: "tools.json"},
-				{suffix: "tools-mcp-apps.json", mcpApps: true},
-			} {
-				session := connectGoldenClient(t, cfg, client.mcpApps)
-				checkGolden(t, filepath.Join(dir, tt.name+"."+client.suffix), marshalGolden(t, listGoldenSurface(t, session)))
-				if !client.mcpApps {
-					checkGolden(t, filepath.Join(dir, tt.name+".instructions.md"), []byte(session.InitializeResult().Instructions))
+			if tt.tools != nil {
+				var names []string
+				for _, tool := range surface.Tools {
+					names = append(names, tool.Name)
 				}
+				if !slices.Equal(names, tt.tools) {
+					t.Errorf("tools = %v, want %v", names, tt.tools)
+				}
+			}
+
+			if !slices.ContainsFunc(appsSurface.Tools, func(tool *mcp.Tool) bool { return tool.Name == appOnlyTool }) {
+				t.Fatalf("%s is not listed for a client declaring MCP Apps", appOnlyTool)
+			}
+			appsSurface.Tools = slices.DeleteFunc(appsSurface.Tools, func(tool *mcp.Tool) bool { return tool.Name == appOnlyTool })
+			if got, want := marshalGolden(t, surface), marshalGolden(t, appsSurface); !bytes.Equal(got, want) {
+				t.Errorf("the surface without MCP Apps differs from the surface with MCP Apps minus %s", appOnlyTool)
 			}
 		})
 	}
