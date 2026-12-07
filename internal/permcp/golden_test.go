@@ -146,27 +146,17 @@ func checkGolden(t *testing.T, golden string, got []byte) {
 	}
 }
 
-// TestGolden snapshots the full MCP surface of the server, as listed by a client declaring MCP Apps. Run
-// `go test ./internal/permcp -run TestGolden -update` to update it.
-func TestGolden(t *testing.T) {
-	cfg := Config{}
-	if err := cfg.Verify(); err != nil {
-		t.Fatalf("Verify() error = %v", err)
-	}
-	session := connectGoldenClient(t, cfg, true)
-	checkGolden(t, filepath.Join("testdata", "golden", "default.tools-mcp-apps.json"), marshalGolden(t, listGoldenSurface(t, session)))
-}
-
-// TestSurface checks the tools listed for each configuration, and that a client without MCP Apps sees the same surface
-// minus the MCP Apps only tool.
+// TestSurface snapshots the default MCP Apps surface and checks the tools listed for each configuration. Run
+// `go test ./internal/permcp -run TestSurface -update` to update the snapshot.
 func TestSurface(t *testing.T) {
 	const appOnlyTool = "perses_query_prometheus_data"
 	tests := []struct {
-		name  string
-		cfg   Config
-		tools []string // nil when not checked: the full list is in the golden file.
+		name     string
+		cfg      Config
+		tools    []string // nil when not checked: the full list is in the golden file.
+		snapshot bool
 	}{
-		{name: "default", cfg: Config{}},
+		{name: "default", cfg: Config{}, snapshot: true},
 		{
 			name: "read-only",
 			cfg:  Config{ReadOnly: true},
@@ -207,6 +197,9 @@ func TestSurface(t *testing.T) {
 			surface := listGoldenSurface(t, connectGoldenClient(t, cfg, false))
 			appsSurface := listGoldenSurface(t, connectGoldenClient(t, cfg, true))
 
+			if tt.snapshot {
+				checkGolden(t, filepath.Join("testdata", "golden", "default.tools-mcp-apps.json"), marshalGolden(t, appsSurface))
+			}
 			if tt.tools != nil {
 				var names []string
 				for _, tool := range surface.Tools {
