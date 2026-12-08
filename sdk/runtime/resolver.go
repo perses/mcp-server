@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -28,6 +29,7 @@ import (
 	"github.com/perses/mcp-server/sdk/toolset"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
 	"github.com/perses/perses/pkg/client/perseshttp"
+	"github.com/perses/spec/go/common"
 	"github.com/perses/spec/go/datasource"
 )
 
@@ -88,6 +90,7 @@ func (r *resolver) Resolve(ctx context.Context, input *toolset.Ref) (*proxyDatas
 	}
 	resolved, err := r.resolveUncached(withContext(ctx, r.client), key)
 	if err != nil {
+		sanitizeURLErrors(err)
 		return nil, err
 	}
 	r.mutex.Lock()
@@ -245,16 +248,25 @@ func (r *resolver) candidates(specs map[string]datasource.Spec, project string) 
 }
 
 // withContext returns a copy of client whose requests are bound to ctx, as the Perses client doesn't take a context:
-// a canceled tool call then interrupts the requests in flight.
+// a canceled tool call then interrupts the requests in flight. Any credentials or query parameters in the Perses base
+// URL are stripped from the URL visible to perseshttp (so connection errors don't expose them) and restored on the
+// outgoing requests by contextTransport.
 func withContext(ctx context.Context, client apiClient.ClientInterface) apiClient.ClientInterface {
 	rest := client.RESTClient()
 	httpClient := *rest.Client
-	httpClient.Transport = &contextTransport{ctx: ctx, next: rest.Client.Transport}
-	return apiClient.NewWithClient(&perseshttp.RESTClient{Headers: rest.Headers, BaseURL: rest.BaseURL, Client: &httpClient})
+	var base *url.URL
+	baseURL := rest.BaseURL
+	if baseURL != nil && baseURL.URL != nil {
+		base = baseURL.URL
+		baseURL = &common.URL{URL: publicURL(base)}
+	}
+	httpClient.Transport = &contextTransport{ctx: ctx, base: base, next: rest.Client.Transport}
+	return apiClient.NewWithClient(&perseshttp.RESTClient{Headers: rest.Headers, BaseURL: baseURL, Client: &httpClient})
 }
 
 type contextTransport struct {
 	ctx  context.Context
+	base *url.URL
 	next http.RoundTripper
 }
 
@@ -263,5 +275,23 @@ func (t *contextTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if next == nil {
 		next = http.DefaultTransport
 	}
-	return next.RoundTrip(req.WithContext(withoutValues(t.ctx)))
+	outgoing := req.Clone(withoutValues(t.ctx))
+	if t.base != nil && outgoing.URL != nil &&
+		strings.EqualFold(outgoing.URL.Scheme, t.base.Scheme) && strings.EqualFold(outgoing.URL.Host, t.base.Host) {
+		if t.base.User != nil {
+			user := *t.base.User
+			outgoing.URL.User = &user
+		}
+		if t.base.RawQuery != "" {
+			outgoing.URL.RawQuery = mergeQuery(t.base.RawQuery, outgoing.URL.RawQuery)
+			outgoing.URL.ForceQuery = false
+		}
+	}
+	resp, err := next.RoundTrip(outgoing)
+	if err != nil {
+		sanitizeURLErrors(err)
+		return nil, err
+	}
+	resp.Request = req
+	return resp, nil
 }

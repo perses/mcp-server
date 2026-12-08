@@ -90,14 +90,75 @@ func (d *proxyDatasource) HTTPClient() *http.Client {
 }
 
 func (d *proxyDatasource) URL(path string) *url.URL {
-	u := *d.base
-	// The credentials of the Perses URL stay in the runtime: target adds them back to the requests.
-	u.User = nil
+	// The credentials and query parameters of the Perses URL stay in the runtime: target adds them back to the requests.
+	u := publicURL(d.base)
 	// The path is not escaped: escape it, e.g. a space.
 	sub := (&url.URL{Path: normalizePath(path)}).EscapedPath()
 	// The escaped path of the proxy is valid: the error can't happen.
-	_ = setEscapedPath(&u, d.base.EscapedPath()+sub)
-	return &u
+	_ = setEscapedPath(u, d.base.EscapedPath()+sub)
+	return u
+}
+
+// publicURL returns a copy of u without credentials, query parameters or fragment.
+func publicURL(u *url.URL) *url.URL {
+	clean := *u
+	clean.User = nil
+	clean.RawQuery = ""
+	clean.ForceQuery = false
+	clean.Fragment = ""
+	clean.RawFragment = ""
+	return &clean
+}
+
+// mergeQuery combines the query of the Perses base URL with the query of a tool request.
+// The base parameters take precedence over any parameter with the same key in the request.
+func mergeQuery(baseRaw, reqRaw string) string {
+	if reqRaw == "" {
+		return baseRaw
+	}
+	baseValues, _ := url.ParseQuery(baseRaw)
+	if len(baseValues) > 0 {
+		reqValues, reqErr := url.ParseQuery(reqRaw)
+		overlaps := false
+		for key := range baseValues {
+			if reqValues.Has(key) {
+				reqValues.Del(key)
+				overlaps = true
+			}
+		}
+		if overlaps || reqErr != nil {
+			if rest := reqValues.Encode(); rest != "" {
+				return baseRaw + "&" + rest
+			}
+			return baseRaw
+		}
+	}
+	return baseRaw + "&" + reqRaw
+}
+
+// sanitizeURLErrors removes userinfo, query parameters and fragments from any *url.Error in err so that
+// Perses credentials embedded in the base URL are never leaked to plugin handlers.
+func sanitizeURLErrors(err error) {
+	if err == nil {
+		return
+	}
+	if urlErr, ok := err.(*url.Error); ok {
+		if parsed, parseErr := url.Parse(urlErr.URL); parseErr == nil {
+			urlErr.URL = publicURL(parsed).String()
+		} else {
+			urlErr.URL = ""
+		}
+		sanitizeURLErrors(urlErr.Err)
+		return
+	}
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() error }:
+		sanitizeURLErrors(wrapped.Unwrap())
+	case interface{ Unwrap() []error }:
+		for _, child := range wrapped.Unwrap() {
+			sanitizeURLErrors(child)
+		}
+	}
 }
 
 // setEscapedPath sets the path of u from its escaped form.
@@ -146,7 +207,11 @@ func (d *proxyDatasource) target(req *http.Request) (*url.URL, bool) {
 	}
 	// The path is checked in its decoded and escaped forms: its escaping (RawPath) is kept, e.g. %2F in a label value.
 	target.Path, target.RawPath = u.Path, u.RawPath
-	target.RawQuery, target.ForceQuery = u.RawQuery, u.ForceQuery
+	if d.base.RawQuery == "" {
+		target.RawQuery, target.ForceQuery = u.RawQuery, u.ForceQuery
+	} else {
+		target.RawQuery, target.ForceQuery = mergeQuery(d.base.RawQuery, u.RawQuery), false
+	}
 	target.Fragment, target.RawFragment = "", ""
 	return &target, true
 }
@@ -179,7 +244,7 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			address += " (Host " + req.Host + ")"
 		}
 		return nil, fmt.Errorf("the request to %s is refused: the tools only query the Perses proxy of %s (%s)",
-			address, d.ref, d.base.Redacted())
+			address, d.ref, publicURL(d.base))
 	}
 	outgoing := req.Clone(withoutValues(req.Context()))
 	outgoing.URL = target
@@ -199,6 +264,12 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// #nosec G704 -- the URL is built above from the URL of the proxy of the datasource on the configured Perses.
 	resp, err := d.client.Do(outgoing)
 	if err != nil {
+		// Unwrap the *url.Error added by d.client.Do so the outer client wraps the error once with req.URL
+		// rather than exposing outgoing.URL (which carries the Perses credentials).
+		if urlErr, ok := err.(*url.Error); ok {
+			err = urlErr.Err
+		}
+		sanitizeURLErrors(err)
 		return nil, err
 	}
 	// The response refers to the request of the tool, not to the outgoing one carrying the Perses credentials.

@@ -86,15 +86,24 @@ func TestDatasourceSendsPersesCredentialsUnderASubPath(t *testing.T) {
 		Headers: map[string]string{"Authorization": toolsettest.Authorization},
 	})
 	datasource := resolve(t, client, toolset.Ref{Name: "metrics", Project: "demo"})
-	if got, want := datasource.URL("").String(), server.URL+"/perses/proxy/projects/demo/datasources/metrics/?base=persisted"; got != want {
+	if got, want := datasource.URL("").String(), server.URL+"/perses/proxy/projects/demo/datasources/metrics/"; got != want {
 		t.Errorf("URL(\"\") = %s, want %s", got, want)
 	}
 	address := datasource.URL("api/v1/query")
 	if datasource.URL("/api/v1/query").String() != address.String() {
 		t.Errorf("URL(/api/v1/query) = %s, want %s", datasource.URL("/api/v1/query"), address)
 	}
-	address.RawQuery += "&query=up"
+	address.RawQuery = "query=up"
 	resp, _, err := get(t, datasource, address.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusNoContent {
+		t.Errorf("status = %s, want 204", resp.Status)
+	}
+	// A tool query parameter with the same key can't override the Perses base query parameter.
+	address.RawQuery = "base=override&query=up"
+	resp, _, err = get(t, datasource, address.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,25 +122,45 @@ func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
 			if user, password, ok := r.BasicAuth(); !ok || user != "admin" || password != "secret" {
 				t.Errorf("basic auth = %q, %q, %v", user, password, ok)
 			}
+			if got := r.URL.Query().Get("token"); got != "topsecret" {
+				t.Errorf("token = %q, want topsecret", got)
+			}
 			w.WriteHeader(http.StatusNoContent)
 		}),
 	}
 	server := httptest.NewServer(perses)
 	t.Cleanup(server.Close)
-	base := common.MustParseURL(server.URL)
+	base := common.MustParseURL(server.URL + "?token=topsecret")
 	base.User = url.UserPassword("admin", "secret")
 	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
 	datasource := resolve(t, client, toolset.Ref{Name: "metrics"})
 	address := datasource.URL("api/v1/query")
-	if address.User != nil {
-		t.Errorf("URL() = %s exposes the user info", address.Redacted())
+	if address.User != nil || address.RawQuery != "" {
+		t.Errorf("URL() = %s exposes credentials or base query", address.Redacted())
 	}
 	resp, _, err := get(t, datasource, address.String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.Request.URL.User != nil || resp.Request.Header.Get("Authorization") != "" {
+	if resp.Request.URL.User != nil || resp.Request.URL.RawQuery != "" || resp.Request.Header.Get("Authorization") != "" {
 		t.Errorf("the response exposes the credentials: %s, %v", resp.Request.URL.Redacted(), resp.Request.Header)
+	}
+	// Refusal and connection errors don't leak the username, password or base query.
+	_, _, refuseErr := get(t, datasource, "http://other.example.com/proxy")
+	if refuseErr == nil || !strings.Contains(refuseErr.Error(), "is refused") {
+		t.Fatalf("refusal error = %v, want refused", refuseErr)
+	}
+	server.Close()
+	_, _, connErr := get(t, datasource, address.String())
+	if connErr == nil {
+		t.Fatal("request to closed server succeeded")
+	}
+	for name, err := range map[string]error{"refusal": refuseErr, "connection": connErr} {
+		for _, secret := range []string{"admin", "secret", "token", "topsecret"} {
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("%s error %q exposes %q", name, err.Error(), secret)
+			}
+		}
 	}
 }
 
@@ -140,7 +169,10 @@ func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
 func TestDatasourceHidesTheCredentialsFromTheTools(t *testing.T) {
 	perses := &toolsettest.Perses{
 		Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if values := r.Header.Values("Authorization"); len(values) != 1 || values[0] != toolsettest.Authorization {
+				t.Errorf("Authorization values = %q, want [%q]", values, toolsettest.Authorization)
+			}
 			w.WriteHeader(http.StatusNoContent)
 		}),
 	}
@@ -156,16 +188,21 @@ func TestDatasourceHidesTheCredentialsFromTheTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, datasource.URL("api/v1/query").String(), nil)
-	if err != nil {
-		t.Fatal(err)
+	for _, setAuth := range []func(http.Header){
+		func(h http.Header) { h.Set("Authorization", "Bearer tool") },
+		func(h http.Header) { h["AUTHORIZATION"] = []string{"Bearer tool"} },
+	} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, datasource.URL("api/v1/query").String(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		setAuth(req.Header)
+		resp, err := datasource.HTTPClient().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
 	}
-	req.Header.Set("Authorization", "Bearer tool")
-	resp, err := datasource.HTTPClient().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
 	for _, request := range perses.Received() {
 		if request.Authorization != toolsettest.Authorization {
 			t.Errorf("%s: Authorization = %q, want the Perses credentials", request.Path, request.Authorization)

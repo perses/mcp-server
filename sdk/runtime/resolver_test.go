@@ -18,6 +18,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -26,6 +28,9 @@ import (
 	"github.com/perses/mcp-server/sdk/runtime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
+	apiClient "github.com/perses/perses/pkg/client/api/v1"
+	"github.com/perses/perses/pkg/client/perseshttp"
+	"github.com/perses/spec/go/common"
 )
 
 const testKind = "TestDatasource"
@@ -136,6 +141,23 @@ func TestResolveIsInterruptedByTheContext(t *testing.T) {
 	}()
 	if _, err := runtime.New(client).Resolve(ctx, newToolset(), nil); err == nil {
 		t.Fatal("Resolve() succeeded with a canceled context")
+	}
+}
+
+func TestResolveSanitizesConnectionErrors(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+	base := common.MustParseURL(server.URL + "?token=topsecret")
+	base.User = url.UserPassword("admin", "secret")
+	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
+	_, err := runtime.New(client).Resolve(t.Context(), newToolset(), &toolset.Ref{Name: "metrics"})
+	if err == nil {
+		t.Fatal("Resolve() succeeded against a closed server")
+	}
+	for _, secret := range []string{"admin", "secret", "token", "topsecret"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("Resolve() error %q exposes %q", err.Error(), secret)
+		}
 	}
 }
 
