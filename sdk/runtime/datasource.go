@@ -262,9 +262,12 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	for key, value := range d.headers {
-		if outgoing.Header.Get(key) == "" {
-			outgoing.Header.Set(key, value)
+		for incoming := range outgoing.Header {
+			if strings.EqualFold(incoming, key) {
+				delete(outgoing.Header, incoming)
+			}
 		}
+		outgoing.Header.Set(key, value)
 	}
 	// #nosec G704 -- the URL is built above from the URL of the proxy of the datasource on the configured Perses.
 	resp, err := d.client.Do(outgoing)
