@@ -74,12 +74,12 @@ func Toolset() *toolset.Toolset {
 // parseAcme checks the plugin spec of a datasource: the tools only query datasources with a Perses proxy.
 func parseAcme(ref toolset.Ref, pluginSpec json.RawMessage) (any, error) {
 	var spec struct {
-		Proxy json.RawMessage `json:"proxy"`
+		Proxy *json.RawMessage `json:"proxy"`
 	}
 	if err := json.Unmarshal(pluginSpec, &spec); err != nil {
 		return nil, fmt.Errorf("invalid plugin spec of %s: %w", ref, err)
 	}
-	if len(spec.Proxy) == 0 {
+	if spec.Proxy == nil {
 		return nil, toolset.DirectURLError(ref)
 	}
 	return nil, nil
