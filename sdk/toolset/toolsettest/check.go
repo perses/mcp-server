@@ -28,7 +28,7 @@ import (
 // the model.
 const MaxDescriptionLength = 1500
 
-var toolNamePattern = regexp.MustCompile(`perses_[a-z0-9_]+`)
+var toolNamePattern = regexp.MustCompile(`perses_[a-z0-9_-]+`)
 
 // Check checks that the toolset follows the conventions of the MCP server: the runtime binds it (e.g. the input schemas
 // reject the unknown properties), the tool names start with "perses_" and contain the toolset name, the tools are

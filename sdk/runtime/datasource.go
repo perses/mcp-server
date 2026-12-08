@@ -14,6 +14,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -110,7 +111,7 @@ func setEscapedPath(u *url.URL, escaped string) error {
 }
 
 // target returns the URL to send a request to: the URL of the proxy of the datasource, with the path and the query of
-// the request. The request must target the proxy of the datasource: the same scheme, host and user info as Perses, a
+// the request. The request must target the proxy of the datasource: the same scheme and host as Perses, no user info, a
 // path under the proxy path, without .. segment. The URL is rebuilt from the Perses URL, rather than taken from the
 // request, so that the credentials are only sent to the checked URL: e.g. an opaque URL is sent as is as the
 // request-URI, whatever its host and path, and a Host differing from the host of the URL is sent in the Host header.
@@ -125,7 +126,8 @@ func (d *proxyDatasource) target(req *http.Request) (*url.URL, bool) {
 	if req.Host != "" && !strings.EqualFold(req.Host, d.base.Host) {
 		return nil, false
 	}
-	if u.User != nil && (d.base.User == nil || u.User.String() != d.base.User.String()) {
+	// URL() has no user info: the runtime adds the Perses credentials.
+	if u.User != nil {
 		return nil, false
 	}
 	for _, paths := range [][2]string{{u.Path, d.base.Path}, {u.EscapedPath(), d.base.EscapedPath()}} {
@@ -179,10 +181,12 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("the request to %s is refused: the tools only query the Perses proxy of %s (%s)",
 			address, d.ref, d.base.Redacted())
 	}
-	outgoing := req.Clone(req.Context())
+	outgoing := req.Clone(withoutValues(req.Context()))
 	outgoing.URL = target
 	// The Host header is the host of the URL.
 	outgoing.Host = ""
+	// The requests are sent with the Perses credentials only, as the raw proxy tools do.
+	outgoing.Header.Del("Authorization")
 	for key, value := range d.headers {
 		if outgoing.Header.Get(key) == "" {
 			outgoing.Header.Set(key, value)
@@ -205,6 +209,16 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp.Body = &limitedBody{ReadCloser: resp.Body, remaining: toolset.MaxBodyBytes}
 	return resp, nil
 }
+
+// withoutValues returns a context with the cancellation and the deadline of ctx, but not its values: e.g. an
+// httptrace.ClientTrace of a tool would see the Perses credentials of the requests.
+func withoutValues(ctx context.Context) context.Context {
+	return valuelessContext{ctx}
+}
+
+type valuelessContext struct{ context.Context }
+
+func (valuelessContext) Value(any) any { return nil }
 
 // limitedBody fails with ErrResponseTooLarge when the body is larger than its limit. It reads at most one byte over
 // the limit from the underlying body, to detect that it is exceeded.

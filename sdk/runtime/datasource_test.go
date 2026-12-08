@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"testing"
@@ -131,6 +132,44 @@ func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
 	}
 	if resp.Request.URL.User != nil || resp.Request.Header.Get("Authorization") != "" {
 		t.Errorf("the response exposes the credentials: %s, %v", resp.Request.URL.Redacted(), resp.Request.Header)
+	}
+}
+
+// TestDatasourceHidesTheCredentialsFromTheTools checks that a tool can't replace the Perses credentials nor see them
+// with an httptrace.ClientTrace, during the resolution and the queries.
+func TestDatasourceHidesTheCredentialsFromTheTools(t *testing.T) {
+	perses := &toolsettest.Perses{
+		Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}),
+	}
+	client := toolsettest.NewClient(t, perses)
+	ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
+		WroteHeaderField: func(key string, _ []string) {
+			if strings.EqualFold(key, "Authorization") {
+				t.Error("the trace of the tool sees the Authorization header")
+			}
+		},
+	})
+	datasource, err := runtime.New(client).Resolve(ctx, newToolset(), &toolset.Ref{Name: "metrics"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, datasource.URL("api/v1/query").String(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer tool")
+	resp, err := datasource.HTTPClient().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	for _, request := range perses.Received() {
+		if request.Authorization != toolsettest.Authorization {
+			t.Errorf("%s: Authorization = %q, want the Perses credentials", request.Path, request.Authorization)
+		}
 	}
 }
 

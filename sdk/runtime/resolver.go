@@ -263,5 +263,5 @@ func (t *contextTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if next == nil {
 		next = http.DefaultTransport
 	}
-	return next.RoundTrip(req.WithContext(t.ctx))
+	return next.RoundTrip(req.WithContext(withoutValues(t.ctx)))
 }

@@ -268,4 +268,14 @@ func TestCheck(t *testing.T) {
 	if problems = check(open); len(problems) != 1 || !strings.Contains(problems[0], "tool perses_get_echo: the input schema must reject the unknown properties") {
 		t.Errorf("problems of an open input schema = %q", problems)
 	}
+
+	hyphen := echoToolset()
+	hyphen.Name = "echo-logs"
+	hyphenTool := *hyphen.Tools[0].Definition
+	hyphenTool.Name = "perses_get_echo-logs"
+	hyphen.Tools[0].Definition = &hyphenTool
+	hyphen.Instructions = func(func(string) bool) []string { return []string{"Call `perses_get_echo-logs-other`."} }
+	if problems = check(hyphen); len(problems) != 2 || !strings.Contains(problems[0], "mention perses_get_echo-logs-other") {
+		t.Errorf("problems of a toolset name with a hyphen = %q", problems)
+	}
 }
