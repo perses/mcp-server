@@ -15,6 +15,7 @@ package runtime
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,7 +75,7 @@ func newResolver(client apiClient.ClientInterface, ts *toolset.Toolset, now func
 //
 // When no datasource of the requested kind is marked as default but there is exactly one that the Perses proxy can query
 // (project and global), it is used. The datasource must have a proxy: a directUrl is only reachable by the browser.
-func (r *resolver) Resolve(input *toolset.Ref) (*proxyDatasource, error) {
+func (r *resolver) Resolve(ctx context.Context, input *toolset.Ref) (*proxyDatasource, error) {
 	var key toolset.Ref
 	if input != nil {
 		key = *input
@@ -85,7 +86,7 @@ func (r *resolver) Resolve(input *toolset.Ref) (*proxyDatasource, error) {
 	if ok && r.now().Before(entry.expires) {
 		return entry.datasource, nil
 	}
-	resolved, err := r.resolveUncached(key)
+	resolved, err := r.resolveUncached(withContext(ctx, r.client), key)
 	if err != nil {
 		return nil, err
 	}
@@ -128,14 +129,14 @@ func (r *resolver) load(ref toolset.Ref, spec datasource.Spec) (*proxyDatasource
 	return newProxyDatasource(r.client.RESTClient(), ref, settings)
 }
 
-func (r *resolver) resolveUncached(key toolset.Ref) (*proxyDatasource, error) {
+func (r *resolver) resolveUncached(client apiClient.ClientInterface, key toolset.Ref) (*proxyDatasource, error) {
 	if key.Name != "" {
-		return r.resolveNamed(key)
+		return r.resolveNamed(client, key)
 	}
 	// The default of the project wins over the global one: the global datasources are only listed without it.
 	var candidates []candidate
 	if key.Project != "" {
-		datasources, err := r.client.Datasource(key.Project).List("")
+		datasources, err := client.Datasource(key.Project).List("")
 		if err != nil {
 			return nil, fmt.Errorf("error listing the datasources of project '%s': %w", key.Project, err)
 		}
@@ -149,7 +150,7 @@ func (r *resolver) resolveUncached(key toolset.Ref) (*proxyDatasource, error) {
 		}
 		candidates = projectCandidates
 	}
-	globals, err := r.client.GlobalDatasource().List("")
+	globals, err := client.GlobalDatasource().List("")
 	if err != nil {
 		// Without the global read permission, the datasources of the project are the only candidates. Without
 		// project candidates, the error is kept: it explains why no datasource is found.
@@ -210,16 +211,16 @@ func (r *resolver) resolveDefault(candidates []candidate) (resolved *proxyDataso
 	return nil, false, nil
 }
 
-func (r *resolver) resolveNamed(key toolset.Ref) (*proxyDatasource, error) {
+func (r *resolver) resolveNamed(client apiClient.ClientInterface, key toolset.Ref) (*proxyDatasource, error) {
 	var spec datasource.Spec
 	if key.Project != "" {
-		ds, err := r.client.Datasource(key.Project).Get(key.Name)
+		ds, err := client.Datasource(key.Project).Get(key.Name)
 		if err != nil {
 			return nil, fmt.Errorf("error retrieving %s: %w", key, err)
 		}
 		spec = ds.Spec
 	} else {
-		ds, err := r.client.GlobalDatasource().Get(key.Name)
+		ds, err := client.GlobalDatasource().Get(key.Name)
 		if err != nil {
 			return nil, fmt.Errorf("error retrieving %s (set datasource.project for a project datasource): %w", key, err)
 		}
@@ -241,4 +242,26 @@ func (r *resolver) candidates(specs map[string]datasource.Spec, project string) 
 	}
 	slices.SortFunc(candidates, func(a, b candidate) int { return cmp.Compare(a.ref.Name, b.ref.Name) })
 	return candidates
+}
+
+// withContext returns a copy of client whose requests are bound to ctx, as the Perses client doesn't take a context:
+// a canceled tool call then interrupts the requests in flight.
+func withContext(ctx context.Context, client apiClient.ClientInterface) apiClient.ClientInterface {
+	rest := client.RESTClient()
+	httpClient := *rest.Client
+	httpClient.Transport = &contextTransport{ctx: ctx, next: rest.Client.Transport}
+	return apiClient.NewWithClient(&perseshttp.RESTClient{Headers: rest.Headers, BaseURL: rest.BaseURL, Client: &httpClient})
+}
+
+type contextTransport struct {
+	ctx  context.Context
+	next http.RoundTripper
+}
+
+func (t *contextTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	next := t.next
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	return next.RoundTrip(req.WithContext(t.ctx))
 }

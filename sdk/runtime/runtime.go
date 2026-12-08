@@ -126,7 +126,7 @@ func (r *Runtime) resolve(ctx context.Context, res *resolver, ref *toolset.Ref) 
 	if rest := r.client.RESTClient(); rest == nil || rest.Client == nil || rest.BaseURL == nil {
 		return nil, errors.New("perses REST client is not configured")
 	}
-	datasource, err := res.Resolve(ref)
+	datasource, err := res.Resolve(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +227,9 @@ func validate(ts *toolset.Toolset) error {
 	switch {
 	case ts.Name == "":
 		return errors.New("toolset without name")
+	case !toolsetNameRegexp.MatchString(ts.Name):
+		// The resources setting that enables the toolset is lowercased and comma-separated.
+		return fmt.Errorf("toolset %s: the name must match %s", ts.Name, toolsetNamePattern)
 	case ts.Kind == "":
 		return fmt.Errorf("toolset %s: no kind", ts.Name)
 	case ts.DisplayName == "":
@@ -270,9 +273,17 @@ func inputSchema(ts *toolset.Toolset, tool *mcp.Tool) (*jsonschema.Schema, error
 		if err = json.Unmarshal(data, &schema); err != nil {
 			return nil, fmt.Errorf("invalid input schema: %w", err)
 		}
+		// e.g. a nil map or a JSON null.
+		if schema == nil {
+			return nil, errors.New("no input schema")
+		}
 	}
 	if schema.Type != "object" {
 		return nil, fmt.Errorf("the input schema has type %q, want object", schema.Type)
+	}
+	if schema.MinProperties != nil || schema.MaxProperties != nil {
+		// They would count the datasource argument, which the handlers don't receive.
+		return nil, errors.New("the input schema can't have minProperties or maxProperties")
 	}
 	if !closedSchema(schema) {
 		return nil, errors.New("the input schema must reject the unknown properties (additionalProperties: {not: {}})")
@@ -309,6 +320,10 @@ const (
 )
 
 var resourceNameRegexp = regexp.MustCompile(resourceNamePattern)
+
+const toolsetNamePattern = "^[a-z0-9_-]+$"
+
+var toolsetNameRegexp = regexp.MustCompile(toolsetNamePattern)
 
 // validateRef checks the names of a datasource reference as DatasourceSchema does.
 func validateRef(ref *toolset.Ref) error {

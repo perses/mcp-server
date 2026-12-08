@@ -90,10 +90,8 @@ func (d *proxyDatasource) HTTPClient() *http.Client {
 
 func (d *proxyDatasource) URL(path string) *url.URL {
 	u := *d.base
-	if u.User != nil {
-		user := *u.User
-		u.User = &user
-	}
+	// The credentials of the Perses URL stay in the runtime: target adds them back to the requests.
+	u.User = nil
 	// The path is not escaped: escape it, e.g. a space.
 	sub := (&url.URL{Path: normalizePath(path)}).EscapedPath()
 	// The escaped path of the proxy is valid: the error can't happen.
@@ -181,20 +179,22 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("the request to %s is refused: the tools only query the Perses proxy of %s (%s)",
 			address, d.ref, d.base.Redacted())
 	}
-	req = req.Clone(req.Context())
-	req.URL = target
+	outgoing := req.Clone(req.Context())
+	outgoing.URL = target
 	// The Host header is the host of the URL.
-	req.Host = ""
+	outgoing.Host = ""
 	for key, value := range d.headers {
-		if req.Header.Get(key) == "" {
-			req.Header.Set(key, value)
+		if outgoing.Header.Get(key) == "" {
+			outgoing.Header.Set(key, value)
 		}
 	}
 	// #nosec G704 -- the URL is built above from the URL of the proxy of the datasource on the configured Perses.
-	resp, err := d.client.Do(req)
+	resp, err := d.client.Do(outgoing)
 	if err != nil {
 		return nil, err
 	}
+	// The response refers to the request of the tool, not to the outgoing one carrying the Perses credentials.
+	resp.Request = req
 	// The client doesn't follow redirects: a redirect is an error, even with a datasource error body, as a client
 	// of the datasource API would follow it with the Perses credentials.
 	if resp.StatusCode/100 == 3 {

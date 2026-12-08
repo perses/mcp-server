@@ -59,7 +59,7 @@ func (r Ref) String() string {
 // Toolset is the set of tools that a plugin provides for its datasources.
 type Toolset struct {
 	// Name is the resource name of the toolset, e.g. "prometheus": the value of the resources setting that enables
-	// its tools.
+	// its tools. It must match ^[a-z0-9_-]+$.
 	Name string
 	// Kind is the plugin kind of the datasources that the tools query, e.g. "PrometheusDatasource".
 	Kind string

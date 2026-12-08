@@ -14,6 +14,7 @@
 package runtime_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -115,6 +116,26 @@ func TestResolveCachesAndRefreshesByReference(t *testing.T) {
 	// The toolsets of the same name and kind share the cache.
 	if size := rt.CacheSize(newToolset()); size != 1 {
 		t.Fatalf("cache of a copy of the toolset has %d entries, want 1", size)
+	}
+}
+
+func TestResolveIsInterruptedByTheContext(t *testing.T) {
+	started := make(chan struct{})
+	client := toolsettest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+			t.Error("the lookup isn't interrupted by the context")
+		}
+	}))
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		<-started
+		cancel()
+	}()
+	if _, err := runtime.New(client).Resolve(ctx, newToolset(), nil); err == nil {
+		t.Fatal("Resolve() succeeded with a canceled context")
 	}
 }
 

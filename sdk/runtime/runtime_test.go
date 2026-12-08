@@ -236,6 +236,8 @@ func TestBindRejectsInvalidToolsets(t *testing.T) {
 	}{
 		{"nil", nil, "nil toolset"},
 		{"no name", &toolset.Toolset{Kind: testKind, DisplayName: "Test", Parse: parseTest}, "toolset without name"},
+		{"uppercase name", &toolset.Toolset{Name: "Test", Kind: testKind, DisplayName: "Test", Parse: parseTest}, "toolset Test: the name must match"},
+		{"name with a comma", &toolset.Toolset{Name: "a,b", Kind: testKind, DisplayName: "Test", Parse: parseTest}, "toolset a,b: the name must match"},
 		{"no kind", &toolset.Toolset{Name: "test", DisplayName: "Test", Parse: parseTest}, "toolset test: no kind"},
 		{"no display name", &toolset.Toolset{Name: "test", Kind: testKind, Parse: parseTest}, "toolset test: no display name"},
 		{"no parse", &toolset.Toolset{Name: "test", Kind: testKind, DisplayName: "Test"}, "toolset test: no Parse function"},
@@ -244,6 +246,8 @@ func TestBindRejectsInvalidToolsets(t *testing.T) {
 		{"duplicate", newToolset(tool("perses_a_test", closedObject(nil)), tool("perses_a_test", closedObject(nil))), "duplicate tool perses_a_test"},
 		{"no handler", newToolset(toolset.Tool{Definition: &mcp.Tool{Name: "perses_a_test", InputSchema: closedObject(nil)}}), "tool perses_a_test has no handler"},
 		{"no schema", newToolset(tool("perses_a_test", nil)), "tool perses_a_test: no input schema"},
+		{"nil map schema", newToolset(tool("perses_a_test", map[string]any(nil))), "tool perses_a_test: no input schema"},
+		{"null schema", newToolset(tool("perses_a_test", json.RawMessage("null"))), "tool perses_a_test: no input schema"},
 		{"not an object", newToolset(tool("perses_a_test", &jsonschema.Schema{Type: "string"})), `the input schema has type "string", want object`},
 		{"open schema", newToolset(tool("perses_a_test", &jsonschema.Schema{Type: "object"})), "tool perses_a_test: the input schema must reject the unknown properties"},
 		{
@@ -255,6 +259,16 @@ func TestBindRejectsInvalidToolsets(t *testing.T) {
 			"open map schema",
 			newToolset(tool("perses_a_test", map[string]any{"type": "object", "additionalProperties": true})),
 			"tool perses_a_test: the input schema must reject the unknown properties",
+		},
+		{
+			"max properties",
+			newToolset(tool("perses_a_test", map[string]any{"type": "object", "additionalProperties": false, "maxProperties": 1})),
+			"the input schema can't have minProperties or maxProperties",
+		},
+		{
+			"min properties",
+			newToolset(tool("perses_a_test", map[string]any{"type": "object", "additionalProperties": false, "minProperties": 1})),
+			"the input schema can't have minProperties or maxProperties",
 		},
 		{
 			"datasource property",

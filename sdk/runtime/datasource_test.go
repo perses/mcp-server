@@ -105,6 +105,35 @@ func TestDatasourceSendsPersesCredentialsUnderASubPath(t *testing.T) {
 	}
 }
 
+func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
+	perses := &toolsettest.Perses{
+		Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if user, password, ok := r.BasicAuth(); !ok || user != "admin" || password != "secret" {
+				t.Errorf("basic auth = %q, %q, %v", user, password, ok)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}),
+	}
+	server := httptest.NewServer(perses)
+	t.Cleanup(server.Close)
+	base := common.MustParseURL(server.URL)
+	base.User = url.UserPassword("admin", "secret")
+	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
+	datasource := resolve(t, client, toolset.Ref{Name: "metrics"})
+	address := datasource.URL("api/v1/query")
+	if address.User != nil {
+		t.Errorf("URL() = %s exposes the user info", address.Redacted())
+	}
+	resp, _, err := get(t, datasource, address.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Request.URL.User != nil || resp.Request.Header.Get("Authorization") != "" {
+		t.Errorf("the response exposes the credentials: %s, %v", resp.Request.URL.Redacted(), resp.Request.Header)
+	}
+}
+
 func TestDatasourceURLEscapesThePath(t *testing.T) {
 	perses := &toolsettest.Perses{Datasources: []toolsettest.Datasource{{Name: "logs", Kind: testKind, PluginSpec: proxied}}}
 	datasource := resolve(t, toolsettest.NewClient(t, perses), toolset.Ref{Name: "logs"})

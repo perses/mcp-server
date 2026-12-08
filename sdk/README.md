@@ -16,7 +16,8 @@ The plugins depend on this module only: they must not import the MCP server itse
 
 The plugin provides:
 
-- the tool definitions: names starting with `perses_` and containing the toolset name, read-only annotations, short descriptions, and closed input schemas (`additionalProperties: {not: {}}` or `false`) **without** a `datasource` property;
+- a lowercase toolset name (`^[a-z0-9_-]+$`), the value of the `resources` setting that enables its tools;
+- the tool definitions: names starting with `perses_` and containing the toolset name, read-only annotations, short descriptions, and closed input schemas (`additionalProperties: {not: {}}` or `false`) **without** a `datasource` property or root `minProperties`/`maxProperties`;
 - `Parse`, which reads the plugin spec of a datasource of its kind and returns the settings that the tools apply (available as `Datasource.Settings()`), or an error when the tools can't use the datasource, e.g. `toolset.DirectURLError` for a datasource without a Perses proxy;
 - the handlers, which check their input, then resolve the datasource with `Env.Datasource` and query it with `Datasource.HTTPClient` and `Datasource.URL`.
 

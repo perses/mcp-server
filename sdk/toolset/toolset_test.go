@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -157,7 +158,7 @@ func TestQueryParamsTransportKeepsTheParametersOfTheRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -170,3 +171,22 @@ func TestQueryParamsTransportKeepsTheParametersOfTheRequest(t *testing.T) {
 		t.Errorf("the request was modified: %s", req.URL.RawQuery)
 	}
 }
+
+func TestQueryParamsTransportRejectsANonReplayableForm(t *testing.T) {
+	transport := toolset.QueryParamsTransport(roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("the request was sent")
+		return nil, errors.New("sent")
+	}), map[string]string{"tenant": "configured"})
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://example.invalid", io.NopCloser(strings.NewReader("tenant=explicit")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if _, err = transport.RoundTrip(req); err == nil || !strings.Contains(err.Error(), "no GetBody") {
+		t.Errorf("RoundTrip() error = %v, want no GetBody", err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }

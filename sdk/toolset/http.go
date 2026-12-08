@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -74,7 +75,8 @@ func ErrorMessage(body []byte) string {
 // QueryParamsTransport returns a transport that adds params to the query of the requests, except the parameters that
 // a request already sets in its URL query or in its form body (application/x-www-form-urlencoded). It applies the
 // query parameters of a datasource, e.g. a tenant, that the Perses UI adds to its requests and the Perses proxy
-// doesn't. A client that retries a POST form as a GET with the form in the query doesn't get them twice.
+// doesn't. A client that retries a POST form as a GET with the form in the query doesn't get them twice. A request with
+// a form body must be replayable (GetBody set): the transport returns an error otherwise.
 func QueryParamsTransport(next http.RoundTripper, params map[string]string) http.RoundTripper {
 	if next == nil {
 		next = http.DefaultTransport
@@ -93,6 +95,10 @@ func (t *queryParamsTransport) RoundTrip(req *http.Request) (*http.Response, err
 	}
 	form, err := formOf(req)
 	if err != nil {
+		// A RoundTripper must close the request body, even on errors.
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
 		return nil, err
 	}
 	query := req.URL.Query()
@@ -111,10 +117,15 @@ func (t *queryParamsTransport) RoundTrip(req *http.Request) (*http.Response, err
 	return t.next.RoundTrip(req)
 }
 
-// formOf returns the parameters of the form body of a request, read from a copy of the body.
+// formOf returns the parameters of the form body of a request, read from a copy of the body. It returns an error when
+// the request has a form body that can't be copied (no GetBody).
 func formOf(req *http.Request) (url.Values, error) {
-	if req.GetBody == nil || req.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+	mediaType, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/x-www-form-urlencoded" || req.Body == nil || req.Body == http.NoBody {
 		return url.Values{}, nil
+	}
+	if req.GetBody == nil {
+		return nil, errors.New("can't read the form body of the request: it has no GetBody, e.g. create the request with a strings.Reader or bytes.Reader body")
 	}
 	body, err := req.GetBody()
 	if err != nil {
