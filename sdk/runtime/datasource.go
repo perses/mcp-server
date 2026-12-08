@@ -186,7 +186,11 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// The Host header is the host of the URL.
 	outgoing.Host = ""
 	// The requests are sent with the Perses credentials only, as the raw proxy tools do.
-	outgoing.Header.Del("Authorization")
+	for key := range outgoing.Header {
+		if strings.EqualFold(key, "Authorization") {
+			delete(outgoing.Header, key)
+		}
+	}
 	for key, value := range d.headers {
 		if outgoing.Header.Get(key) == "" {
 			outgoing.Header.Set(key, value)
