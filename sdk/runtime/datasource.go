@@ -83,6 +83,11 @@ func newProxyDatasource(restClient *perseshttp.RESTClient, ref toolset.Ref, sett
 
 func (d *proxyDatasource) Ref() toolset.Ref { return d.ref }
 
+// Format keeps Perses credentials out of formatted datasource values.
+func (d *proxyDatasource) Format(state fmt.State, _ rune) {
+	_, _ = fmt.Fprint(state, d.ref.String())
+}
+
 func (d *proxyDatasource) Settings() any { return d.settings }
 
 func (d *proxyDatasource) HTTPClient() *http.Client {
