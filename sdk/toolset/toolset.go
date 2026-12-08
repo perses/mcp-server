@@ -15,8 +15,11 @@
 //
 // A plugin describes its tools in a Toolset. The server registers them: it adds the datasource argument to every tool,
 // resolves the datasource (the one named by the argument, else the default one), and gives the handlers an HTTP client
-// for the Perses proxy of the datasource. The handlers never see the Perses credentials, and the Perses permissions
-// apply to their requests.
+// for the Perses proxy of the datasource. The client adds the Perses credentials, so that the handlers don't handle
+// them, and the Perses permissions apply to their requests.
+//
+// The contract is for the plugins of github.com/perses/plugins, which are compiled into the server and trusted as the
+// server code is. The untrusted input is the arguments of the MCP client. See the README of the module.
 package toolset
 
 import (
@@ -103,8 +106,7 @@ type Datasource interface {
 	// Ref identifies the datasource.
 	Ref() Ref
 	// Settings are the settings returned by the Parse function of the toolset. The value is cached with the
-	// datasource and shared by the concurrent tool calls: treat it as read-only. It should be JSON-serializable, so
-	// that the settings can cross a process or WASM boundary when the toolsets are loaded dynamically.
+	// datasource and shared by the concurrent tool calls: treat it as read-only.
 	Settings() any
 	// HTTPClient returns a new HTTP client for the proxy of the datasource: it adds the Perses credentials, doesn't
 	// follow redirects, fails with ErrResponseTooLarge on bodies larger than MaxBodyBytes and refuses the URLs outside

@@ -14,7 +14,6 @@
 package runtime
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -83,11 +82,6 @@ func newProxyDatasource(restClient *perseshttp.RESTClient, ref toolset.Ref, sett
 
 func (d *proxyDatasource) Ref() toolset.Ref { return d.ref }
 
-// Format keeps Perses credentials out of formatted datasource values.
-func (d *proxyDatasource) Format(state fmt.State, _ rune) {
-	_, _ = fmt.Fprint(state, d.ref.String())
-}
-
 func (d *proxyDatasource) Settings() any { return d.settings }
 
 func (d *proxyDatasource) HTTPClient() *http.Client {
@@ -150,8 +144,8 @@ func sanitizeURL(rawURL string) string {
 	return publicURL(parsed).String()
 }
 
-// sanitizeURLErrors removes userinfo, query parameters and fragments from any *url.Error in err so that
-// Perses credentials embedded in the base URL are never leaked to plugin handlers.
+// sanitizeURLErrors removes userinfo, query parameters and fragments from any *url.Error in err, so that the
+// credentials embedded in the Perses base URL don't end up in the tool errors sent to the MCP client.
 func sanitizeURLErrors(err error) {
 	if err == nil {
 		return
@@ -256,37 +250,26 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("the request to %s is refused: the tools only query the Perses proxy of %s (%s)",
 			address, d.ref, publicURL(d.base))
 	}
-	outgoing := req.Clone(withoutValues(req.Context()))
+	outgoing := req.Clone(req.Context())
 	outgoing.URL = target
 	// The Host header is the host of the URL.
 	outgoing.Host = ""
 	// The requests are sent with the Perses credentials only, as the raw proxy tools do.
-	for key := range outgoing.Header {
-		if strings.EqualFold(key, "Authorization") {
-			delete(outgoing.Header, key)
-		}
-	}
+	outgoing.Header.Del("Authorization")
 	for key, value := range d.headers {
-		for incoming := range outgoing.Header {
-			if strings.EqualFold(incoming, key) {
-				delete(outgoing.Header, incoming)
-			}
-		}
 		outgoing.Header.Set(key, value)
 	}
 	// #nosec G704 -- the URL is built above from the URL of the proxy of the datasource on the configured Perses.
 	resp, err := d.client.Do(outgoing)
 	if err != nil {
-		// Unwrap the *url.Error added by d.client.Do so the outer client wraps the error once with req.URL
-		// rather than exposing outgoing.URL (which carries the Perses credentials).
+		// Unwrap the *url.Error added by d.client.Do: the outer client wraps the error once, with req.URL, which
+		// doesn't carry the credentials of the Perses base URL as outgoing.URL does.
 		if urlErr, ok := err.(*url.Error); ok {
 			err = urlErr.Err
 		}
 		sanitizeURLErrors(err)
 		return nil, err
 	}
-	// The response refers to the request of the tool, not to the outgoing one carrying the Perses credentials.
-	resp.Request = req
 	// The client doesn't follow redirects: a redirect is an error, even with a datasource error body, as a client
 	// of the datasource API would follow it with the Perses credentials.
 	if resp.StatusCode/100 == 3 {
@@ -297,16 +280,6 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp.Body = &limitedBody{ReadCloser: resp.Body, remaining: toolset.MaxBodyBytes}
 	return resp, nil
 }
-
-// withoutValues returns a context with the cancellation and the deadline of ctx, but not its values: e.g. an
-// httptrace.ClientTrace of a tool would see the Perses credentials of the requests.
-func withoutValues(ctx context.Context) context.Context {
-	return valuelessContext{ctx}
-}
-
-type valuelessContext struct{ context.Context }
-
-func (valuelessContext) Value(any) any { return nil }
 
 // limitedBody fails with ErrResponseTooLarge when the body is larger than its limit. It reads at most one byte over
 // the limit from the underlying body, to detect that it is exceeded.

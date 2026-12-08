@@ -4,6 +4,19 @@ The Go module `github.com/perses/mcp-server/sdk` is the contract between the [Pe
 
 The plugins depend on this module only: they must not import the MCP server itself.
 
+## Scope and trust model
+
+The SDK is for the datasource plugins of [perses/plugins](https://github.com/perses/plugins). Their toolsets are compiled into the MCP server and listed in its registry (see [Registration in the server](#registration-in-the-server)): they are reviewed and trusted as the server code is, and run in its process. Third-party plugins and plugins loaded at run time are not supported, and the SDK doesn't isolate the server from the code of a plugin.
+
+The untrusted input is the MCP client: the arguments of the tool calls, written by an LLM. The runtime protects the server against it:
+
+- the `datasource` argument is validated, so that it can't select a path outside the proxy of a datasource;
+- the requests are only sent to the Perses proxy of the resolved datasource, as tool arguments end up in their paths, and redirects are not followed;
+- the errors of the tools, which are sent to the MCP client, don't contain the credentials of the Perses URL;
+- the response bodies are capped.
+
+The HTTP client adds the Perses credentials to the requests so that the plugins don't have to handle them. This is a convenience, not a security boundary between the server and the plugins.
+
 ## Packages
 
 | Package                                        | Description                                                                                                                                                         |
@@ -25,7 +38,7 @@ The host (the MCP server, through `runtime`) provides:
 
 - the `datasource` argument, added to every tool: the datasource by name and project, else the default datasource of the kind;
 - the resolution of the datasource through the Perses API, with the Perses permissions of the user, and the call of `Parse`, cached;
-- the HTTP client for the Perses proxy of the datasource: it adds the Perses credentials, which the handlers never see, refuses the URLs outside the proxy of the datasource, doesn't follow redirects and caps the response bodies at `toolset.MaxBodyBytes` (`toolset.ErrResponseTooLarge`);
+- the HTTP client for the Perses proxy of the datasource: it adds the Perses credentials, refuses the URLs outside the proxy of the datasource, doesn't follow redirects and caps the response bodies at `toolset.MaxBodyBytes` (`toolset.ErrResponseTooLarge`);
 - the validation of the toolset and of the arguments against the input schemas, before the handlers run.
 
 ## Example

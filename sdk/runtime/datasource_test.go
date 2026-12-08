@@ -19,7 +19,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"testing"
@@ -115,7 +114,9 @@ func TestDatasourceSendsPersesCredentialsUnderASubPath(t *testing.T) {
 	}
 }
 
-func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
+// TestDatasourceErrorsOmitTheCredentialsOfTheBaseURL checks that the credentials of the Perses base URL are sent to
+// Perses, but are neither in the URLs given to the tools nor in the errors, which are sent to the MCP client.
+func TestDatasourceErrorsOmitTheCredentialsOfTheBaseURL(t *testing.T) {
 	perses := &toolsettest.Perses{
 		Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -142,12 +143,8 @@ func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
 	if address.User != nil || address.RawQuery != "" {
 		t.Errorf("URL() = %s exposes credentials or base query", address.Redacted())
 	}
-	resp, _, err := get(t, datasource, address.String())
-	if err != nil {
+	if _, _, err := get(t, datasource, address.String()); err != nil {
 		t.Fatal(err)
-	}
-	if resp.Request.URL.User != nil || resp.Request.URL.RawQuery != "" || resp.Request.Header.Get("Authorization") != "" {
-		t.Errorf("the response exposes the credentials: %s, %v", resp.Request.URL.Redacted(), resp.Request.Header)
 	}
 	// Refusal, redirect and connection errors don't leak the username, password or base query.
 	_, _, refuseErr := get(t, datasource, "http://other.example.com/proxy")
@@ -172,9 +169,9 @@ func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
 	}
 }
 
-// TestDatasourceHidesTheCredentialsFromTheTools checks that a tool can't replace the Perses credentials nor see them
-// with an httptrace.ClientTrace, during the resolution and the queries.
-func TestDatasourceHidesTheCredentialsFromTheTools(t *testing.T) {
+// TestDatasourceReplacesTheAuthorizationOfTheRequests checks that the requests are sent with the Perses credentials
+// only, as the raw proxy tools do.
+func TestDatasourceReplacesTheAuthorizationOfTheRequests(t *testing.T) {
 	perses := &toolsettest.Perses{
 		Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -185,32 +182,17 @@ func TestDatasourceHidesTheCredentialsFromTheTools(t *testing.T) {
 		}),
 	}
 	client := toolsettest.NewClient(t, perses)
-	ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
-		WroteHeaderField: func(key string, _ []string) {
-			if strings.EqualFold(key, "Authorization") {
-				t.Error("the trace of the tool sees the Authorization header")
-			}
-		},
-	})
-	datasource, err := runtime.New(client).Resolve(ctx, newToolset(), &toolset.Ref{Name: "metrics"})
+	datasource := resolve(t, client, toolset.Ref{Name: "metrics"})
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, datasource.URL("api/v1/query").String(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, setAuth := range []func(http.Header){
-		func(h http.Header) { h.Set("Authorization", "Bearer tool") },
-		func(h http.Header) { h["AUTHORIZATION"] = []string{"Bearer tool"} },
-	} {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, datasource.URL("api/v1/query").String(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		setAuth(req.Header)
-		resp, err := datasource.HTTPClient().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
+	req.Header.Set("Authorization", "Bearer tool")
+	resp, err := datasource.HTTPClient().Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
+	_ = resp.Body.Close()
 	for _, request := range perses.Received() {
 		if request.Authorization != toolsettest.Authorization {
 			t.Errorf("%s: Authorization = %q, want the Perses credentials", request.Path, request.Authorization)

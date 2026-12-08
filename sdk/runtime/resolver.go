@@ -275,7 +275,7 @@ func (t *contextTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if next == nil {
 		next = http.DefaultTransport
 	}
-	outgoing := req.Clone(withoutValues(t.ctx))
+	outgoing := req.Clone(t.ctx)
 	if t.base != nil && outgoing.URL != nil &&
 		strings.EqualFold(outgoing.URL.Scheme, t.base.Scheme) && strings.EqualFold(outgoing.URL.Host, t.base.Host) {
 		if t.base.User != nil {
@@ -297,6 +297,5 @@ func (t *contextTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		sanitizeURLErrors(err)
 		return nil, err
 	}
-	resp.Request = req
 	return resp, nil
 }
