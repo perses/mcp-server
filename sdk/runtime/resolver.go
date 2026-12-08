@@ -281,6 +281,11 @@ func (t *contextTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		if t.base.User != nil {
 			user := *t.base.User
 			outgoing.URL.User = &user
+			// http.Client only converts URL.User to a Basic Authorization header before calling RoundTrip.
+			if outgoing.Header.Get("Authorization") == "" {
+				password, _ := t.base.User.Password()
+				outgoing.SetBasicAuth(t.base.User.Username(), password)
+			}
 		}
 		if t.base.RawQuery != "" {
 			outgoing.URL.RawQuery = mergeQuery(t.base.RawQuery, outgoing.URL.RawQuery)

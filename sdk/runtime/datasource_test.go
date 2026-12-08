@@ -125,6 +125,10 @@ func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
 			if got := r.URL.Query().Get("token"); got != "topsecret" {
 				t.Errorf("token = %q, want topsecret", got)
 			}
+			if r.URL.Path == "/proxy/globaldatasources/metrics/redirect" {
+				http.Redirect(w, r, "http://admin:secret@other.example.com/moved?token=topsecret#frag", http.StatusFound)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 		}),
 	}
@@ -145,18 +149,22 @@ func TestDatasourceKeepsTheCredentialsFromTheTools(t *testing.T) {
 	if resp.Request.URL.User != nil || resp.Request.URL.RawQuery != "" || resp.Request.Header.Get("Authorization") != "" {
 		t.Errorf("the response exposes the credentials: %s, %v", resp.Request.URL.Redacted(), resp.Request.Header)
 	}
-	// Refusal and connection errors don't leak the username, password or base query.
+	// Refusal, redirect and connection errors don't leak the username, password or base query.
 	_, _, refuseErr := get(t, datasource, "http://other.example.com/proxy")
 	if refuseErr == nil || !strings.Contains(refuseErr.Error(), "is refused") {
 		t.Fatalf("refusal error = %v, want refused", refuseErr)
+	}
+	_, _, redirectErr := get(t, datasource, datasource.URL("redirect").String())
+	if redirectErr == nil || !strings.Contains(redirectErr.Error(), "the redirect to http://other.example.com/moved is not followed") {
+		t.Fatalf("redirect error = %v, want sanitized redirect location", redirectErr)
 	}
 	server.Close()
 	_, _, connErr := get(t, datasource, address.String())
 	if connErr == nil {
 		t.Fatal("request to closed server succeeded")
 	}
-	for name, err := range map[string]error{"refusal": refuseErr, "connection": connErr} {
-		for _, secret := range []string{"admin", "secret", "token", "topsecret"} {
+	for name, err := range map[string]error{"refusal": refuseErr, "redirect": redirectErr, "connection": connErr} {
+		for _, secret := range []string{"admin", "secret", "token", "topsecret", "frag"} {
 			if strings.Contains(err.Error(), secret) {
 				t.Errorf("%s error %q exposes %q", name, err.Error(), secret)
 			}

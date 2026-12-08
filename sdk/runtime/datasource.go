@@ -136,6 +136,15 @@ func mergeQuery(baseRaw, reqRaw string) string {
 	return baseRaw + "&" + reqRaw
 }
 
+// sanitizeURL removes userinfo, query parameters and fragment from rawURL.
+func sanitizeURL(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	return publicURL(parsed).String()
+}
+
 // sanitizeURLErrors removes userinfo, query parameters and fragments from any *url.Error in err so that
 // Perses credentials embedded in the base URL are never leaked to plugin handlers.
 func sanitizeURLErrors(err error) {
@@ -143,11 +152,7 @@ func sanitizeURLErrors(err error) {
 		return
 	}
 	if urlErr, ok := err.(*url.Error); ok {
-		if parsed, parseErr := url.Parse(urlErr.URL); parseErr == nil {
-			urlErr.URL = publicURL(parsed).String()
-		} else {
-			urlErr.URL = ""
-		}
+		urlErr.URL = sanitizeURL(urlErr.URL)
 		sanitizeURLErrors(urlErr.Err)
 		return
 	}
@@ -279,7 +284,7 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if resp.StatusCode/100 == 3 {
 		_ = resp.Body.Close()
 		return nil, &toolset.HTTPError{Status: resp.Status, Message: fmt.Sprintf(
-			"the redirect to %s is not followed: if Perses has moved, configure its new URL", resp.Header.Get("Location"))}
+			"the redirect to %s is not followed: if Perses has moved, configure its new URL", sanitizeURL(resp.Header.Get("Location")))}
 	}
 	resp.Body = &limitedBody{ReadCloser: resp.Body, remaining: toolset.MaxBodyBytes}
 	return resp, nil

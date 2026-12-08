@@ -161,6 +161,35 @@ func TestResolveSanitizesConnectionErrors(t *testing.T) {
 	}
 }
 
+func TestResolvePreservesBaseURLBasicAuthAndQuery(t *testing.T) {
+	perses := &toolsettest.Perses{
+		Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, password, ok := r.BasicAuth()
+		if !ok || user != "admin" || password != "secret" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Query().Get("token") != "topsecret" {
+			http.Error(w, "missing token", http.StatusUnauthorized)
+			return
+		}
+		perses.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	base := common.MustParseURL(server.URL + "?token=topsecret")
+	base.User = url.UserPassword("admin", "secret")
+	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
+	got, err := runtime.New(client).Resolve(t.Context(), newToolset(), &toolset.Ref{Name: "metrics"})
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if got.Ref() != (toolset.Ref{Name: "metrics"}) {
+		t.Errorf("Ref() = %+v, want metrics", got.Ref())
+	}
+}
+
 func TestResolveRules(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
