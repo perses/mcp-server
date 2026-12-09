@@ -123,8 +123,12 @@ func (r *Runtime) resolve(ctx context.Context, res *resolver, ref *toolset.Ref) 
 	if r.client == nil {
 		return nil, errors.New("perses client is not configured")
 	}
-	if rest := r.client.RESTClient(); rest == nil || rest.Client == nil || rest.BaseURL == nil {
+	rest := r.client.RESTClient()
+	if rest == nil || rest.Client == nil || rest.BaseURL == nil || rest.BaseURL.URL == nil {
 		return nil, errors.New("perses REST client is not configured")
+	}
+	if err := checkBaseURL(rest.BaseURL.URL); err != nil {
+		return nil, err
 	}
 	datasource, err := res.Resolve(ctx, ref)
 	if err != nil {

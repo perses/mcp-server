@@ -89,80 +89,23 @@ func (d *proxyDatasource) HTTPClient() *http.Client {
 }
 
 func (d *proxyDatasource) URL(path string) *url.URL {
-	// The credentials and query parameters of the Perses URL stay in the runtime: target adds them back to the requests.
-	u := publicURL(d.base)
+	u := *d.base
 	// The path is not escaped: escape it, e.g. a space.
 	sub := (&url.URL{Path: normalizePath(path)}).EscapedPath()
 	// The escaped path of the proxy is valid: the error can't happen.
-	_ = setEscapedPath(u, d.base.EscapedPath()+sub)
-	return u
+	_ = setEscapedPath(&u, d.base.EscapedPath()+sub)
+	return &u
 }
 
-// publicURL returns a copy of u without credentials, query parameters or fragment.
-func publicURL(u *url.URL) *url.URL {
-	clean := *u
-	clean.User = nil
-	clean.RawQuery = ""
-	clean.ForceQuery = false
-	clean.Fragment = ""
-	clean.RawFragment = ""
-	return &clean
-}
-
-// mergeQuery combines the query of the Perses base URL with the query of a tool request.
-// The base parameters take precedence over any parameter with the same key in the request.
-func mergeQuery(baseRaw, reqRaw string) string {
-	if reqRaw == "" {
-		return baseRaw
+// checkBaseURL checks that the URL of Perses has no user info, query nor fragment: the runtime sends the requests to
+// paths of this URL, and its text is part of the tool errors, which are sent to the MCP client. The credentials of Perses
+// are configured on its client, e.g. as headers. The error doesn't quote the URL, which may contain a secret.
+func checkBaseURL(base *url.URL) error {
+	if base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
+		return errors.New("the Perses URL must not contain user info, a query or a fragment: configure the credentials " +
+			"with an authentication method of the Perses client, e.g. basic_auth or authorization")
 	}
-	baseValues, _ := url.ParseQuery(baseRaw)
-	if len(baseValues) > 0 {
-		reqValues, reqErr := url.ParseQuery(reqRaw)
-		overlaps := false
-		for key := range baseValues {
-			if reqValues.Has(key) {
-				reqValues.Del(key)
-				overlaps = true
-			}
-		}
-		if overlaps || reqErr != nil {
-			if rest := reqValues.Encode(); rest != "" {
-				return baseRaw + "&" + rest
-			}
-			return baseRaw
-		}
-	}
-	return baseRaw + "&" + reqRaw
-}
-
-// sanitizeURL removes userinfo, query parameters and fragment from rawURL.
-func sanitizeURL(rawURL string) string {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return ""
-	}
-	return publicURL(parsed).String()
-}
-
-// sanitizeURLErrors removes userinfo, query parameters and fragments from any *url.Error in err, so that the
-// credentials embedded in the Perses base URL don't end up in the tool errors sent to the MCP client.
-func sanitizeURLErrors(err error) {
-	if err == nil {
-		return
-	}
-	if urlErr, ok := err.(*url.Error); ok {
-		urlErr.URL = sanitizeURL(urlErr.URL)
-		sanitizeURLErrors(urlErr.Err)
-		return
-	}
-	switch wrapped := err.(type) {
-	case interface{ Unwrap() error }:
-		sanitizeURLErrors(wrapped.Unwrap())
-	case interface{ Unwrap() []error }:
-		for _, child := range wrapped.Unwrap() {
-			sanitizeURLErrors(child)
-		}
-	}
+	return nil
 }
 
 // setEscapedPath sets the path of u from its escaped form.
@@ -177,9 +120,10 @@ func setEscapedPath(u *url.URL, escaped string) error {
 
 // target returns the URL to send a request to: the URL of the proxy of the datasource, with the path and the query of
 // the request. The request must target the proxy of the datasource: the same scheme and host as Perses, no user info, a
-// path under the proxy path, without .. segment. The URL is rebuilt from the Perses URL, rather than taken from the
-// request, so that the credentials are only sent to the checked URL: e.g. an opaque URL is sent as is as the
-// request-URI, whatever its host and path, and a Host differing from the host of the URL is sent in the Host header.
+// path under the proxy path, without .. segment, as the arguments of the tools end up in the paths. The URL is rebuilt
+// from the Perses URL, rather than taken from the request, so that the request is only sent to the checked URL: e.g. an
+// opaque URL is sent as is as the request-URI, whatever its host and path, and a Host differing from the host of the
+// URL is sent in the Host header.
 func (d *proxyDatasource) target(req *http.Request) (*url.URL, bool) {
 	u := req.URL
 	if u == nil || u.Opaque != "" || u.OmitHost {
@@ -191,7 +135,7 @@ func (d *proxyDatasource) target(req *http.Request) (*url.URL, bool) {
 	if req.Host != "" && !strings.EqualFold(req.Host, d.base.Host) {
 		return nil, false
 	}
-	// URL() has no user info: the runtime adds the Perses credentials.
+	// The requests are sent with the Perses credentials only.
 	if u.User != nil {
 		return nil, false
 	}
@@ -205,18 +149,9 @@ func (d *proxyDatasource) target(req *http.Request) (*url.URL, bool) {
 		}
 	}
 	target := *d.base
-	if d.base.User != nil {
-		user := *d.base.User
-		target.User = &user
-	}
 	// The path is checked in its decoded and escaped forms: its escaping (RawPath) is kept, e.g. %2F in a label value.
 	target.Path, target.RawPath = u.Path, u.RawPath
-	if d.base.RawQuery == "" {
-		target.RawQuery, target.ForceQuery = u.RawQuery, u.ForceQuery
-	} else {
-		target.RawQuery, target.ForceQuery = mergeQuery(d.base.RawQuery, u.RawQuery), false
-	}
-	target.Fragment, target.RawFragment = "", ""
+	target.RawQuery, target.ForceQuery = u.RawQuery, u.ForceQuery
 	return &target, true
 }
 
@@ -248,7 +183,7 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			address += " (Host " + req.Host + ")"
 		}
 		return nil, fmt.Errorf("the request to %s is refused: the tools only query the Perses proxy of %s (%s)",
-			address, d.ref, publicURL(d.base))
+			address, d.ref, d.base)
 	}
 	outgoing := req.Clone(req.Context())
 	outgoing.URL = target
@@ -262,12 +197,10 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// #nosec G704 -- the URL is built above from the URL of the proxy of the datasource on the configured Perses.
 	resp, err := d.client.Do(outgoing)
 	if err != nil {
-		// Unwrap the *url.Error added by d.client.Do: the outer client wraps the error once, with req.URL, which
-		// doesn't carry the credentials of the Perses base URL as outgoing.URL does.
+		// Unwrap the *url.Error added by d.client.Do: the client of the tool wraps the error with the same URL.
 		if urlErr, ok := err.(*url.Error); ok {
 			err = urlErr.Err
 		}
-		sanitizeURLErrors(err)
 		return nil, err
 	}
 	// The client doesn't follow redirects: a redirect is an error, even with a datasource error body, as a client
@@ -275,7 +208,7 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if resp.StatusCode/100 == 3 {
 		_ = resp.Body.Close()
 		return nil, &toolset.HTTPError{Status: resp.Status, Message: fmt.Sprintf(
-			"the redirect to %s is not followed: if Perses has moved, configure its new URL", sanitizeURL(resp.Header.Get("Location")))}
+			"the redirect to %s is not followed: if Perses has moved, configure its new URL", resp.Header.Get("Location"))}
 	}
 	resp.Body = &limitedBody{ReadCloser: resp.Body, remaining: toolset.MaxBodyBytes}
 	return resp, nil

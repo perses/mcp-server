@@ -12,7 +12,7 @@ The untrusted input is the MCP client: the arguments of the tool calls, written 
 
 - the `datasource` argument is validated, so that it can't select a path outside the proxy of a datasource;
 - the requests are only sent to the Perses proxy of the resolved datasource, as tool arguments end up in their paths, and redirects are not followed;
-- the errors of the tools, which are sent to the MCP client, don't contain the credentials of the Perses URL;
+- the URL of Perses can't contain credentials (user info or query): it is part of the errors of the tools, which are sent to the MCP client. The credentials are configured on the Perses client, e.g. as headers;
 - the response bodies are capped.
 
 The HTTP client adds the Perses credentials to the requests so that the plugins don't have to handle them. This is a convenience, not a security boundary between the server and the plugins.

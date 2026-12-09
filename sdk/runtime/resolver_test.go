@@ -144,49 +144,33 @@ func TestResolveIsInterruptedByTheContext(t *testing.T) {
 	}
 }
 
-func TestResolveSanitizesConnectionErrors(t *testing.T) {
-	server := httptest.NewServer(http.NotFoundHandler())
-	server.Close()
-	base := common.MustParseURL(server.URL + "?token=topsecret")
-	base.User = url.UserPassword("admin", "secret")
-	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
-	_, err := runtime.New(client).Resolve(t.Context(), newToolset(), &toolset.Ref{Name: "metrics"})
-	if err == nil {
-		t.Fatal("Resolve() succeeded against a closed server")
-	}
-	for _, secret := range []string{"admin", "secret", "token", "topsecret"} {
-		if strings.Contains(err.Error(), secret) {
-			t.Errorf("Resolve() error %q exposes %q", err.Error(), secret)
-		}
-	}
-}
-
-func TestResolvePreservesBaseURLBasicAuthAndQuery(t *testing.T) {
-	perses := &toolsettest.Perses{
-		Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, password, ok := r.BasicAuth()
-		if !ok || user != "admin" || password != "secret" {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		if r.URL.Query().Get("token") != "topsecret" {
-			http.Error(w, "missing token", http.StatusUnauthorized)
-			return
-		}
-		perses.ServeHTTP(w, r)
-	}))
+// TestResolveRejectsAPersesURLWithCredentials checks that a Perses URL with user info, a query or a fragment is
+// rejected before any request, with an error that doesn't quote it: the URL is part of the tool errors.
+func TestResolveRejectsAPersesURLWithCredentials(t *testing.T) {
+	perses := &toolsettest.Perses{Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}}}
+	server := httptest.NewServer(perses)
 	t.Cleanup(server.Close)
-	base := common.MustParseURL(server.URL + "?token=topsecret")
-	base.User = url.UserPassword("admin", "secret")
-	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
-	got, err := runtime.New(client).Resolve(t.Context(), newToolset(), &toolset.Ref{Name: "metrics"})
-	if err != nil {
-		t.Fatalf("Resolve() error = %v", err)
+	for _, suffix := range []string{"?token=topsecret", "?", "#topsecret"} {
+		for _, user := range []*url.Userinfo{nil, url.UserPassword("admin", "topsecret")} {
+			base := common.MustParseURL(server.URL + suffix)
+			base.User = user
+			client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
+			_, err := runtime.New(client).Resolve(t.Context(), newToolset(), &toolset.Ref{Name: "metrics"})
+			if err == nil || !strings.Contains(err.Error(), "must not contain user info, a query or a fragment") {
+				t.Errorf("Resolve() with the URL %s error = %v, want rejected", base.Redacted(), err)
+			} else if strings.Contains(err.Error(), "topsecret") || strings.Contains(err.Error(), "admin") {
+				t.Errorf("Resolve() error %q quotes the URL", err.Error())
+			}
+		}
 	}
-	if got.Ref() != (toolset.Ref{Name: "metrics"}) {
-		t.Errorf("Ref() = %+v, want metrics", got.Ref())
+	base := common.MustParseURL(server.URL)
+	base.User = url.User("admin")
+	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
+	if _, err := runtime.New(client).Resolve(t.Context(), newToolset(), nil); err == nil {
+		t.Error("Resolve() with user info in the URL succeeded")
+	}
+	if received := perses.Received(); len(received) != 0 {
+		t.Errorf("requests sent to Perses: %+v", received)
 	}
 }
 

@@ -14,6 +14,7 @@
 package permcp
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -78,6 +79,12 @@ func (c *Config) Verify() error {
 
 	if c.PersesServer.URL == nil {
 		c.PersesServer.URL = common.MustParseURL("http://localhost:8080")
+	}
+	// The URL is part of the tool errors and of the links sent to the MCP client: it can't carry credentials. The error
+	// doesn't quote it, as it may contain a secret.
+	if u := c.PersesServer.URL.URL; u != nil && (u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "") {
+		return errors.New("invalid perses client configuration: the url must not contain user info, a query or a " +
+			"fragment: configure the credentials with an authentication method, e.g. basic_auth or authorization")
 	}
 
 	if c.ListenAddress == "" {

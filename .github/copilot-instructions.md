@@ -12,4 +12,7 @@
   returns to it. Do report the issues on that path: an argument that reaches a URL outside the Perses proxy of the
   resolved datasource, a followed redirect, or a tool result or error that contains the Perses credentials.
 
+- The URL of Perses can't contain user info, a query or a fragment: the configuration and the sdk runtime reject it.
+  Don't report that such credentials could be exposed by URLs, redirects or errors.
+
 See [`sdk/README.md`](../sdk/README.md#scope-and-trust-model).

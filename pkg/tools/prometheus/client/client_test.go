@@ -136,9 +136,9 @@ func TestNewAPIAppendsTheProxyPathToTheBasePath(t *testing.T) {
 	// The requests outside /perses get a 404 error.
 	server := httptest.NewServer(http.StripPrefix("/perses", perses))
 	t.Cleanup(server.Close)
-	// Perses served under a path, with a query string in its base URL.
+	// Perses served under a path.
 	persesClient := apiClient.NewWithClient(&perseshttp.RESTClient{
-		BaseURL: common.MustParseURL(server.URL + "/perses?tenant=demo"),
+		BaseURL: common.MustParseURL(server.URL + "/perses"),
 		Client:  server.Client(),
 	})
 	ds, err := runtime.New(persesClient).Resolve(t.Context(), testToolset(), &ref)
@@ -155,8 +155,8 @@ func TestNewAPIAppendsTheProxyPathToTheBasePath(t *testing.T) {
 	}
 	received := perses.Received()
 	last := received[len(received)-1]
-	if last.Path != "/proxy/globaldatasources/prom/api/v1/label/job/values" || last.RawQuery != "tenant=demo" {
-		t.Errorf("request = %+v, want the label values of the proxy under /perses, with the query of the base URL", last)
+	if last.Path != "/proxy/globaldatasources/prom/api/v1/label/job/values" {
+		t.Errorf("request = %+v, want the label values of the proxy under /perses", last)
 	}
 }
 

@@ -316,3 +316,24 @@ func TestLokiToolSelection(t *testing.T) {
 		})
 	}
 }
+
+// TestVerifyRejectsCredentialsInThePersesURL checks that the URL of Perses can't carry credentials, and that the error
+// doesn't quote it.
+func TestVerifyRejectsCredentialsInThePersesURL(t *testing.T) {
+	for _, address := range []string{
+		"https://admin:topsecret@perses.example.com", "https://admin@perses.example.com",
+		"https://perses.example.com?token=topsecret", "https://perses.example.com/?", "https://perses.example.com#topsecret",
+	} {
+		cfg := Config{PersesServer: config.RestConfigClient{URL: common.MustParseURL(address)}}
+		err := cfg.Verify()
+		if err == nil || !strings.Contains(err.Error(), "the url must not contain user info, a query or a fragment") {
+			t.Errorf("Verify() with the url %s error = %v, want rejected", address, err)
+		} else if strings.Contains(err.Error(), "topsecret") || strings.Contains(err.Error(), "admin") {
+			t.Errorf("Verify() error %q quotes the url", err.Error())
+		}
+	}
+	cfg := Config{PersesServer: config.RestConfigClient{URL: common.MustParseURL("https://perses.example.com/perses")}}
+	if err := cfg.Verify(); err != nil {
+		t.Errorf("Verify() error = %v", err)
+	}
+}

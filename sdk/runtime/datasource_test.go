@@ -71,8 +71,8 @@ func TestDatasourceSendsPersesCredentialsUnderASubPath(t *testing.T) {
 			if got := r.Header.Get("Authorization"); got != toolsettest.Authorization {
 				t.Errorf("Authorization = %q", got)
 			}
-			if q := r.URL.Query(); q.Get("base") != "persisted" || q.Get("query") != "up" {
-				t.Errorf("unexpected URL parameters: %s", q.Encode())
+			if r.URL.RawQuery != "query=up" {
+				t.Errorf("unexpected URL parameters: %s", r.URL.RawQuery)
 			}
 			w.WriteHeader(http.StatusNoContent)
 		}),
@@ -80,7 +80,7 @@ func TestDatasourceSendsPersesCredentialsUnderASubPath(t *testing.T) {
 	server := httptest.NewServer(http.StripPrefix("/perses", perses))
 	t.Cleanup(server.Close)
 	client := apiClient.NewWithClient(&perseshttp.RESTClient{
-		BaseURL: common.MustParseURL(server.URL + "/perses/?base=persisted"),
+		BaseURL: common.MustParseURL(server.URL + "/perses/"),
 		Client:  server.Client(),
 		Headers: map[string]string{"Authorization": toolsettest.Authorization},
 	})
@@ -100,72 +100,8 @@ func TestDatasourceSendsPersesCredentialsUnderASubPath(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Errorf("status = %s, want 204", resp.Status)
 	}
-	// A tool query parameter with the same key can't override the Perses base query parameter.
-	address.RawQuery = "base=override&query=up"
-	resp, _, err = get(t, datasource, address.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.StatusCode != http.StatusNoContent {
-		t.Errorf("status = %s, want 204", resp.Status)
-	}
 	if first, second := datasource.HTTPClient(), datasource.HTTPClient(); first == second {
 		t.Error("HTTPClient() returns the same client")
-	}
-}
-
-// TestDatasourceErrorsOmitTheCredentialsOfTheBaseURL checks that the credentials of the Perses base URL are sent to
-// Perses, but are neither in the URLs given to the tools nor in the errors, which are sent to the MCP client.
-func TestDatasourceErrorsOmitTheCredentialsOfTheBaseURL(t *testing.T) {
-	perses := &toolsettest.Perses{
-		Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if user, password, ok := r.BasicAuth(); !ok || user != "admin" || password != "secret" {
-				t.Errorf("basic auth = %q, %q, %v", user, password, ok)
-			}
-			if got := r.URL.Query().Get("token"); got != "topsecret" {
-				t.Errorf("token = %q, want topsecret", got)
-			}
-			if r.URL.Path == "/proxy/globaldatasources/metrics/redirect" {
-				http.Redirect(w, r, "http://admin:secret@other.example.com/moved?token=topsecret#frag", http.StatusFound)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
-		}),
-	}
-	server := httptest.NewServer(perses)
-	t.Cleanup(server.Close)
-	base := common.MustParseURL(server.URL + "?token=topsecret")
-	base.User = url.UserPassword("admin", "secret")
-	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
-	datasource := resolve(t, client, toolset.Ref{Name: "metrics"})
-	address := datasource.URL("api/v1/query")
-	if address.User != nil || address.RawQuery != "" {
-		t.Errorf("URL() = %s exposes credentials or base query", address.Redacted())
-	}
-	if _, _, err := get(t, datasource, address.String()); err != nil {
-		t.Fatal(err)
-	}
-	// Refusal, redirect and connection errors don't leak the username, password or base query.
-	_, _, refuseErr := get(t, datasource, "http://other.example.com/proxy")
-	if refuseErr == nil || !strings.Contains(refuseErr.Error(), "is refused") {
-		t.Fatalf("refusal error = %v, want refused", refuseErr)
-	}
-	_, _, redirectErr := get(t, datasource, datasource.URL("redirect").String())
-	if redirectErr == nil || !strings.Contains(redirectErr.Error(), "the redirect to http://other.example.com/moved is not followed") {
-		t.Fatalf("redirect error = %v, want sanitized redirect location", redirectErr)
-	}
-	server.Close()
-	_, _, connErr := get(t, datasource, address.String())
-	if connErr == nil {
-		t.Fatal("request to closed server succeeded")
-	}
-	for name, err := range map[string]error{"refusal": refuseErr, "redirect": redirectErr, "connection": connErr} {
-		for _, secret := range []string{"admin", "secret", "token", "topsecret", "frag"} {
-			if strings.Contains(err.Error(), secret) {
-				t.Errorf("%s error %q exposes %q", name, err.Error(), secret)
-			}
-		}
 	}
 }
 
