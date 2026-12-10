@@ -22,7 +22,7 @@ make checkmcpapps     # build the views and check that the server embeds them
 ```
 
 The CI runs the last two. The panel plugins bundled in `app/plugins.ts` must be the panel
-kinds accepted by the server (`panelKinds` in `pkg/tools/prometheus/panelkinds.go`): a test checks it.
+kinds accepted by the server (`panelKinds` in `pkg/tools/panels/panelkinds.go`): a test checks it.
 
 ## Updating the Perses plugins
 

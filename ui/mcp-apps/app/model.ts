@@ -26,7 +26,7 @@ export interface DatasourceRef {
 /** Relative (pastDuration, e.g. "1h") or absolute (RFC 3339 start and end) time range. */
 export type PanelsTimeRange = { pastDuration: string } | { start: string; end: string };
 
-/** The structured content of perses_render_panels (RenderPanelsOutput in pkg/tools/prometheus/render.go). */
+/** The structured content of perses_render_panels (RenderPanelsOutput in pkg/tools/panels/render.go). */
 export interface RenderPanelsOutput {
   status: 'ok' | 'error';
   message?: string;

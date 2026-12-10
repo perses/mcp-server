@@ -29,8 +29,9 @@ import (
 
 	"github.com/perses/mcp-server/pkg/mcpapp"
 	"github.com/perses/mcp-server/pkg/tools"
-	"github.com/perses/mcp-server/pkg/tools/loki"
-	"github.com/perses/mcp-server/pkg/tools/prometheus"
+	lokimcp "github.com/perses/mcp-server/pkg/tools/loki/mcptools"
+	"github.com/perses/mcp-server/pkg/tools/panels"
+	prommcp "github.com/perses/mcp-server/pkg/tools/prometheus/mcptools"
 )
 
 // newServerWithBusyAddress returns an MCP server whose HTTP transport fails to start, because its address is already in use.
@@ -264,20 +265,20 @@ func TestNewWithoutThePanelsView(t *testing.T) {
 	var queryTool bool
 	for _, tool := range toolList.Tools {
 		switch tool.Name {
-		case prometheus.RenderPanelsToolName, prometheus.QueryDataToolName:
+		case panels.RenderPanelsToolName, panels.QueryDataToolName:
 			t.Errorf("%s is registered without its view", tool.Name)
-		case prometheus.QueryToolName:
+		case prommcp.QueryToolName:
 			queryTool = true
 		}
 	}
 	if !queryTool {
-		t.Errorf("%s is not registered", prometheus.QueryToolName)
+		t.Errorf("%s is not registered", prommcp.QueryToolName)
 	}
-	if instructions := session.InitializeResult().Instructions; strings.Contains(instructions, prometheus.RenderPanelsToolName) {
-		t.Errorf("the instructions mention %s:\n%s", prometheus.RenderPanelsToolName, instructions)
+	if instructions := session.InitializeResult().Instructions; strings.Contains(instructions, panels.RenderPanelsToolName) {
+		t.Errorf("the instructions mention %s:\n%s", panels.RenderPanelsToolName, instructions)
 	}
-	if _, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: prometheus.PanelsViewURI}); err == nil {
-		t.Errorf("the resource %s is registered without its view", prometheus.PanelsViewURI)
+	if _, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: panels.PanelsViewURI}); err == nil {
+		t.Errorf("the resource %s is registered without its view", panels.PanelsViewURI)
 	}
 }
 
@@ -287,8 +288,8 @@ func TestLokiToolSelection(t *testing.T) {
 		resources []string
 		want      []string
 	}{
-		{name: "default resources", want: []string{loki.ListLabelNamesToolName, loki.ListLabelValuesToolName, loki.TopStreamsToolName}},
-		{name: "Loki only", resources: []string{"loki"}, want: []string{loki.ListLabelNamesToolName, loki.ListLabelValuesToolName, loki.TopStreamsToolName}},
+		{name: "default resources", want: []string{lokimcp.ListLabelNamesToolName, lokimcp.ListLabelValuesToolName, lokimcp.TopStreamsToolName}},
+		{name: "Loki only", resources: []string{"loki"}, want: []string{lokimcp.ListLabelNamesToolName, lokimcp.ListLabelValuesToolName, lokimcp.TopStreamsToolName}},
 		{name: "Loki excluded", resources: []string{"prometheus"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -302,7 +303,7 @@ func TestLokiToolSelection(t *testing.T) {
 			}
 			var got []string
 			for _, tool := range task.(*server).tools.selected {
-				if tool.ResourceType == tools.LokiResource {
+				if tool.ResourceType == lokimcp.Name {
 					got = append(got, tool.MCPTool.Name)
 					if !tool.MCPTool.Annotations.ReadOnlyHint {
 						t.Errorf("%s is missing the read-only annotation", tool.MCPTool.Name)
@@ -313,5 +314,26 @@ func TestLokiToolSelection(t *testing.T) {
 				t.Errorf("selected Loki tools = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestVerifyRejectsCredentialsInThePersesURL checks that the URL of Perses can't carry credentials, and that the error
+// doesn't quote it.
+func TestVerifyRejectsCredentialsInThePersesURL(t *testing.T) {
+	for _, address := range []string{
+		"https://admin:topsecret@perses.example.com", "https://admin@perses.example.com",
+		"https://perses.example.com?token=topsecret", "https://perses.example.com/?", "https://perses.example.com#topsecret",
+	} {
+		cfg := Config{PersesServer: config.RestConfigClient{URL: common.MustParseURL(address)}}
+		err := cfg.Verify()
+		if err == nil || !strings.Contains(err.Error(), "the url must not contain user info, a query or a fragment") {
+			t.Errorf("Verify() with the url %s error = %v, want rejected", address, err)
+		} else if strings.Contains(err.Error(), "topsecret") || strings.Contains(err.Error(), "admin") {
+			t.Errorf("Verify() error %q quotes the url", err.Error())
+		}
+	}
+	cfg := Config{PersesServer: config.RestConfigClient{URL: common.MustParseURL("https://perses.example.com/perses")}}
+	if err := cfg.Verify(); err != nil {
+		t.Errorf("Verify() error = %v", err)
 	}
 }

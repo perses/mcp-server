@@ -55,6 +55,12 @@ jobs:
         with:
           version: v2.14.0
           args: --timeout 5m
+      - name: golangci-lint (sdk)
+        uses: golangci/golangci-lint-action@v9.3.0
+        with:
+          version: v2.14.0
+          working-directory: sdk
+          args: --timeout 5m
   mcp-apps:
     name: "MCP Apps views"
     runs-on: ubuntu-latest

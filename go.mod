@@ -6,6 +6,7 @@ require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/perses/common v0.34.0
+	github.com/perses/mcp-server/sdk v0.1.0
 	github.com/perses/perses v0.55.1-0.20261026072743-c4a2e03ca959
 	github.com/perses/plugins/prometheus v0.59.1
 	github.com/perses/spec v0.3.0
@@ -143,3 +144,8 @@ require (
 )
 
 ignore ./ui/mcp-apps/node_modules
+
+// The sdk module (sdk/toolset: contract of the datasource plugins, sdk/runtime: its host side) has its own versions
+// (sdk/vX.Y.Z tags) for the plugins. The server always uses the sdk of its own revision: this replace is permanent, as the
+// server is built from the repository (a module with a replace can't be installed with go install module@version).
+replace github.com/perses/mcp-server/sdk => ./sdk

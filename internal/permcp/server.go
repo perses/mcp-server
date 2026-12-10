@@ -36,17 +36,19 @@ import (
 	"github.com/perses/mcp-server/pkg/tools/globalrole"
 	"github.com/perses/mcp-server/pkg/tools/globalrolebinding"
 	"github.com/perses/mcp-server/pkg/tools/globalvariable"
-	"github.com/perses/mcp-server/pkg/tools/loki"
 	"github.com/perses/mcp-server/pkg/tools/migrate"
+	"github.com/perses/mcp-server/pkg/tools/panels"
 	"github.com/perses/mcp-server/pkg/tools/plugin"
 	"github.com/perses/mcp-server/pkg/tools/project"
-	"github.com/perses/mcp-server/pkg/tools/prometheus"
+	prommcp "github.com/perses/mcp-server/pkg/tools/prometheus/mcptools"
 	"github.com/perses/mcp-server/pkg/tools/resource"
 	"github.com/perses/mcp-server/pkg/tools/role"
 	"github.com/perses/mcp-server/pkg/tools/rolebinding"
 	"github.com/perses/mcp-server/pkg/tools/schema"
 	"github.com/perses/mcp-server/pkg/tools/validate"
 	"github.com/perses/mcp-server/pkg/tools/variable"
+	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/ui"
 )
 
@@ -58,17 +60,37 @@ func New(cfg Config) (async.SimpleTask, error) {
 
 	logrus.WithField("url", cfg.PersesServer.URL).Info("Perses client initialized")
 
+	// The view is empty when the server is built without it.
+	view, _ := loadPanelsView()
+	mcpServer, selection, err := newMCPServer(cfg, persesClient, datasourceToolsets(), view)
+	if err != nil {
+		return nil, err
+	}
+
+	return &server{
+		cfg:       cfg,
+		mcpServer: mcpServer,
+		tools:     selection,
+	}, nil
+}
+
+// newMCPServer builds the MCP server: it selects the tools of the configuration among the tools of the resources, of
+// the datasource toolsets and of the panels (left out when panelsView is empty), and registers them.
+func newMCPServer(cfg Config, persesClient apiclient.ClientInterface, toolsets []*toolset.Toolset, panelsView string) (*mcp.Server, toolSelection, error) {
 	// The tools are selected first: the instructions are built from them, so that they never mention a missing tool.
-	view, withView := loadPanelsView()
-	selection := selectTools(buildTools(persesClient, view), cfg)
+	allTools, err := buildTools(persesClient, toolsets, panelsView)
+	if err != nil {
+		return nil, toolSelection{}, err
+	}
+	selection := selectTools(allTools, cfg)
 	// Logged by Execute, only when the panels tools would have been registered.
-	selection.withoutPanelsView = !withView && selection.selects(tools.PrometheusResource)
+	selection.withoutPanelsView = panelsView == "" && selection.selects(tools.Resource(prommcp.Name))
 
 	mcpServer := mcp.NewServer(&mcp.Implementation{
 		Name:  "perses-mcp-server",
 		Title: "Perses MCP Server"},
 		&mcp.ServerOptions{
-			Instructions: buildInstructions(selection.selected),
+			Instructions: buildInstructions(toolsets, selection.selected),
 			Capabilities: &mcp.ServerCapabilities{
 				Tools: &mcp.ToolCapabilities{ListChanged: false},
 			},
@@ -78,12 +100,7 @@ func New(cfg Config) (async.SimpleTask, error) {
 	for _, tool := range selection.selected {
 		tool.RegisterWith(mcpServer)
 	}
-
-	return &server{
-		cfg:       cfg,
-		mcpServer: mcpServer,
-		tools:     selection,
-	}, nil
+	return mcpServer, selection, nil
 }
 
 func initializePersesClient(cfg Config) (apiclient.ClientInterface, error) {
@@ -149,10 +166,17 @@ func (s *server) Execute(ctx context.Context, cancelFunc context.CancelFunc) err
 // loadPanelsView is replaced by the tests, which don't depend on the views being built.
 var loadPanelsView = ui.PanelsHTML
 
-// buildTools returns the tools of all the resources. panelsView is the view of perses_render_panels: its tools are
-// left out when it is empty.
-func buildTools(persesClient apiclient.ClientInterface, panelsView string) []*tools.Tool {
+// buildTools returns the tools of all the resources and of the datasource toolsets. panelsView is the view of
+// perses_render_panels: its tools are left out when it is empty. An error means that a toolset is invalid, that its
+// name is the name of another resource (the resources setting selects the toolsets by name), or that two tools have
+// the same name (the server would keep only one of them).
+func buildTools(persesClient apiclient.ClientInterface, toolsets []*toolset.Toolset, panelsView string) ([]*tools.Tool, error) {
+	if err := checkToolsetNames(toolsets); err != nil {
+		return nil, err
+	}
 	v1Client := persesClient.V1()
+	// The runtime is shared by the toolsets and the panels, which resolve the Prometheus datasources as its tools.
+	rt := runtime.New(v1Client)
 	resources := []resource.Resource{
 		project.New(v1Client),
 		dashboard.New(persesClient),
@@ -169,16 +193,60 @@ func buildTools(persesClient apiclient.ClientInterface, panelsView string) []*to
 		schema.New(v1Client),
 		validate.New(persesClient),
 		migrate.New(persesClient),
-		prometheus.New(v1Client),
-		prometheus.NewPanels(persesClient, panelsView),
-		loki.New(v1Client),
 	}
 
 	var allTools []*tools.Tool
 	for _, r := range resources {
 		allTools = append(allTools, r.GetTools()...)
 	}
-	return allTools
+	for _, ts := range toolsets {
+		bindings, err := rt.Bind(ts)
+		if err != nil {
+			return nil, fmt.Errorf("invalid datasource toolset: %w", err)
+		}
+		for _, b := range bindings {
+			allTools = append(allTools, &tools.Tool{
+				MCPTool:      b.Tool,
+				IsWriteTool:  !b.ReadOnly,
+				ResourceType: tools.Resource(ts.Name),
+				RegisterWith: b.Register,
+			})
+		}
+	}
+	allTools = append(allTools, panels.New(persesClient, rt, panelsView).GetTools()...)
+	if err := checkToolNames(allTools); err != nil {
+		return nil, err
+	}
+	return allTools, nil
+}
+
+// checkToolsetNames checks that the name of every toolset is a resource of its own: neither a core resource nor the
+// name of another toolset.
+func checkToolsetNames(toolsets []*toolset.Toolset) error {
+	resources := set.New(tools.CoreResources...)
+	for _, ts := range toolsets {
+		if ts == nil {
+			continue
+		}
+		resource := tools.Resource(ts.Name)
+		if resources.Contains(resource) {
+			return fmt.Errorf("invalid datasource toolset %s (kind %s): %s is already the name of a resource", ts.Name, ts.Kind, ts.Name)
+		}
+		resources.Add(resource)
+	}
+	return nil
+}
+
+// checkToolNames checks that the tool names are unique.
+func checkToolNames(allTools []*tools.Tool) error {
+	names := set.New[string]()
+	for _, tool := range allTools {
+		if names.Contains(tool.MCPTool.Name) {
+			return fmt.Errorf("duplicate tool %s (resource %s)", tool.MCPTool.Name, tool.ResourceType)
+		}
+		names.Add(tool.MCPTool.Name)
+	}
+	return nil
 }
 
 // toolSelection is the result of the read_only and resources filtering of the tools.
@@ -222,7 +290,7 @@ func (t toolSelection) selects(resource tools.Resource) bool {
 func (t toolSelection) log() {
 	if t.withoutPanelsView {
 		logrus.Warnf("this server is built without the MCP Apps views: %s is not available (see ui/mcp-apps)",
-			prometheus.RenderPanelsToolName)
+			panels.RenderPanelsToolName)
 	}
 	for _, tool := range t.skippedResource {
 		logrus.WithFields(logrus.Fields{

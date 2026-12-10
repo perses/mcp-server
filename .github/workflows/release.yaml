@@ -58,6 +58,16 @@ jobs:
         with:
           distribution: goreleaser
           install-only: true
+      - name: Select the server tags for goreleaser
+        # The repository also has the tags sdk/vX.Y.Z of the sdk module: only the server tags must be used by goreleaser.
+        run: |
+          if ! current="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null)"; then
+            exit 0
+          fi
+          echo "GORELEASER_CURRENT_TAG=${current}" >> "${GITHUB_ENV}"
+          if previous="$(git describe --tags --abbrev=0 --match 'v*' "${current}^" 2>/dev/null)"; then
+            echo "GORELEASER_PREVIOUS_TAG=${previous}" >> "${GITHUB_ENV}"
+          fi
       - name: Build Go binaries and docker images
         run: make cross-build
       - name: Publish Release and binaries
