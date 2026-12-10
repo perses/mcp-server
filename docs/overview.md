@@ -117,6 +117,12 @@ instead of raw points for range queries, and use the default Prometheus datasour
 
 The [Loki tools](./tools.md#loki) discover stream labels and values and rank streams by log entry count.
 
+### Show Perses panels in the chat
+
+In the MCP clients that support [MCP Apps](./mcp-apps.md) (Claude, VS Code with GitHub Copilot, ChatGPT...), the LLM
+can answer with live Perses panels, displayed in the chat. You can hover them, zoom in and change their time range, as on
+a Perses dashboard.
+
 ### Migrate Grafana dashboards
 
 The tool `perses_migrate_dashboard` converts a Grafana dashboard into a Perses dashboard, using the
