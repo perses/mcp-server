@@ -79,8 +79,8 @@ The panels are built with the panel plugins of Perses. They load their data thro
 Prometheus itself, and the credentials of the datasources stay in Perses.
 
 When you change the time range or refresh the panels, only the panels query the data again: the agent isn't involved.
-The view then tells the agent the new time range, so you can keep asking questions about what you see. The automatic
-refresh stops while the panels are scrolled out of the chat.
+In the MCP clients that support it, the view then tells the agent the new time range, so you can keep asking
+questions about what you see. The automatic refresh stops while the panels are scrolled out of the chat.
 
 The panels work with any Prometheus-compatible datasource of Perses, such as Thanos or VictoriaMetrics. Panels for
 other data, such as logs and traces, are planned: follow
