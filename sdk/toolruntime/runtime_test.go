@@ -308,3 +308,93 @@ func TestBindAcceptsAMapSchema(t *testing.T) {
 		t.Error("a tool without annotations is read-only")
 	}
 }
+
+func TestBindRejectsConstraintsOnTheExtendedObject(t *testing.T) {
+	for _, tt := range []struct {
+		name, constraint, want string
+	}{
+		{"composed property count", `"allOf":[{"maxProperties":1}]`, "allOf[0]"},
+		{"closed branch", `"oneOf":[{"properties":{"query":{"type":"string"}},"additionalProperties":false}]`, "oneOf[0]"},
+		{"branch property names", `"anyOf":[{"propertyNames":{"enum":["query"]}}]`, "anyOf[0]"},
+		{"branch reference", `"$defs":{"args":{"maxProperties":1}},"allOf":[{"$ref":"#/$defs/args"}]`, "allOf[0]"},
+		{"reserved requirement", `"oneOf":[{"required":["datasource"]}]`, "datasource"},
+		{"undeclared requirement", `"oneOf":[{"required":["trace_id"]}]`, "trace_id"},
+		{"root property names", `"propertyNames":{"enum":["query"]}`, "propertyNames"},
+		{"root pattern properties", `"patternProperties":{".*":{"type":"string"}}`, "patternProperties"},
+		{"root reference", `"$defs":{"args":{"maxProperties":1}},"$ref":"#/$defs/args"`, "$ref"},
+		{"root condition", `"if":{"required":["query"]},"then":{"maxProperties":1}`, "if"},
+		{"root negation", `"not":{"minProperties":2}`, "not"},
+		{"root constant", `"const":{"query":"up"}`, "const"},
+		{"root dependent schema", `"dependentSchemas":{"query":{"maxProperties":1}}`, "dependentSchemas"},
+		{"root reserved requirement", `"required":["datasource"]`, "datasource"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tool := echoTool()
+			tool.Definition.InputSchema = json.RawMessage(`{
+				"type":"object","properties":{"query":{"type":"string"}},
+				"additionalProperties":false,` + tt.constraint + `}`)
+			_, err := toolruntime.New(nil).Bind(newToolset(tool))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Bind() error = %v, want an error mentioning %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestBoundToolsAllowRequiredOnlyComposition(t *testing.T) {
+	tool := echoTool()
+	tool.Definition.InputSchema = &jsonschema.Schema{
+		Type: "object",
+		Defs: map[string]*jsonschema.Schema{
+			"selector": {Type: "string"},
+		},
+		Properties: map[string]*jsonschema.Schema{
+			"query": {AnyOf: []*jsonschema.Schema{
+				{Ref: "#/$defs/selector"},
+				{Type: "array", Items: &jsonschema.Schema{Type: "string"}},
+			}},
+			"trace_id": {Type: "string"},
+		},
+		AdditionalProperties: &jsonschema.Schema{Not: &jsonschema.Schema{}},
+		OneOf: []*jsonschema.Schema{
+			{Required: []string{"query"}, Description: "Search by expression."},
+			{Required: []string{"trace_id"}},
+		},
+	}
+	calls := 0
+	tool.Handler = func(_ context.Context, _ toolset.Env, args json.RawMessage) (*mcp.CallToolResult, error) {
+		calls++
+		if strings.Contains(string(args), "datasource") {
+			t.Errorf("handler received datasource: %s", args)
+		}
+		return toolset.JSONResult(args)
+	}
+	toolsettest.Check(t, newToolset(tool))
+	session, _ := connect(t, tool)
+	for _, selector := range []map[string]any{nil, {"name": "global"}} {
+		for _, tt := range []struct {
+			args  map[string]any
+			valid bool
+		}{
+			{map[string]any{"query": "up"}, true},
+			{map[string]any{"query": []string{"up", "down"}}, true},
+			{map[string]any{"trace_id": "abc"}, true},
+			{map[string]any{}, false},
+			{map[string]any{"query": "up", "trace_id": "abc"}, false},
+			{map[string]any{"query": 42}, false},
+			{map[string]any{"query": "up", "unknown": true}, false},
+		} {
+			if selector != nil {
+				tt.args["datasource"] = selector
+			}
+			before := calls
+			result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: tool.Definition.Name, Arguments: tt.args})
+			if valid := err == nil && !result.IsError; valid != tt.valid {
+				t.Errorf("CallTool(%v) = %v, %v; want valid=%v", tt.args, result, err, tt.valid)
+			}
+			if called := calls > before; called != tt.valid {
+				t.Errorf("CallTool(%v) called handler=%v, want %v", tt.args, called, tt.valid)
+			}
+		}
+	}
+}

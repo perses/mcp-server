@@ -41,6 +41,37 @@ The host (the MCP server, through `toolruntime`) provides:
 - the HTTP client for the Perses proxy of the datasource: it adds the Perses credentials, refuses the URLs outside the proxy of the datasource, doesn't follow redirects and caps the response bodies at `toolset.MaxBodyBytes` (`toolset.ErrResponseTooLarge`);
 - the validation of the toolset and of the arguments against the input schemas, before the handlers run.
 
+### Input schema constraints
+
+Declare all arguments in the root `properties`. Root `allOf`, `anyOf` and `oneOf` branches may contain only
+`required` lists naming those arguments (plus `title`, `description` and `$comment`). For example, an exclusive choice
+between two arguments can use:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {"type": "string"},
+    "trace_id": {"type": "string"}
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {"required": ["query"]},
+    {"required": ["trace_id"]}
+  ]
+}
+```
+
+`Bind` rejects other constraints on the whole input object: root references (`$ref`, `$dynamicRef`, `$recursiveRef`),
+`enum`, `const`, `minProperties`, `maxProperties`, `patternProperties`, `propertyNames`, `unevaluatedProperties`,
+`not`, `if`/`then`/`else`, and dependency keywords (`dependentSchemas`, `dependencies`, `dependentRequired`). It also
+rejects composition branches that declare properties, close the object, or otherwise constrain it. These restrictions
+keep the added `datasource` argument from changing the meaning of the plugin's schema. Use handler validation for
+unsupported cross-field rules.
+
+Schemas inside individual properties are not restricted by this guard: nested composition, property-count constraints
+and references to `$defs` remain supported. `toolsettest.Check` enforces the binding restrictions.
+
 ## Example
 
 A minimal toolset for a fictional `AcmeDatasource` plugin, with one tool. The same code is tested in [`toolset/example_test.go`](./toolset/example_test.go).

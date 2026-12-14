@@ -82,7 +82,9 @@ type Binding struct {
 // to all of them.
 //
 // The input schema of every tool must be an object schema that rejects the unknown properties (additionalProperties
-// {not: {}} or false), without a datasource property.
+// {not: {}} or false), without a datasource property. Declare the arguments in root properties; root allOf, anyOf
+// and oneOf branches may only require those arguments. Other constraints on the whole object are unsupported because
+// adding datasource can change their meaning. Schemas inside properties are unaffected. See sdk/README.md.
 func (r *Runtime) Bind(ts *toolset.Toolset) ([]Binding, error) {
 	if err := validate(ts); err != nil {
 		return nil, err
@@ -295,6 +297,9 @@ func inputSchema(ts *toolset.Toolset, tool *mcp.Tool) (*jsonschema.Schema, error
 	if _, found := schema.Properties[toolset.DatasourceArgument]; found {
 		return nil, fmt.Errorf("the input schema has a %s property: the runtime adds it", toolset.DatasourceArgument)
 	}
+	if err := checkInputObjectConstraints(schema); err != nil {
+		return nil, err
+	}
 	if schema.Properties == nil {
 		schema.Properties = map[string]*jsonschema.Schema{}
 	}
@@ -304,6 +309,66 @@ func inputSchema(ts *toolset.Toolset, tool *mcp.Tool) (*jsonschema.Schema, error
 		return nil, fmt.Errorf("invalid input schema: %w", err)
 	}
 	return schema, nil
+}
+
+// checkInputObjectConstraints keeps root predicates independent of the injected datasource. It deliberately does not
+// follow property schemas or rewrite composed schemas: only required-only branches are supported on the whole input.
+func checkInputObjectConstraints(schema *jsonschema.Schema) error {
+	data, err := json.Marshal(schema)
+	if err != nil {
+		return fmt.Errorf("invalid input schema: %w", err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return fmt.Errorf("invalid input schema: %w", err)
+	}
+	for _, keyword := range []string{
+		"$ref", "$dynamicRef", "$recursiveRef", "enum", "const",
+		"patternProperties", "propertyNames", "unevaluatedProperties",
+		"not", "if", "then", "else", "dependentSchemas", "dependencies", "dependentRequired",
+	} {
+		if _, found := fields[keyword]; found {
+			return fmt.Errorf("input schema root %s is unsupported when adding %s", keyword, toolset.DatasourceArgument)
+		}
+	}
+	checkRequired := func(required []string, location string) error {
+		for _, name := range required {
+			if _, found := schema.Properties[name]; !found {
+				return fmt.Errorf("input schema %s requires %q: only arguments declared in root properties can be required", location, name)
+			}
+		}
+		return nil
+	}
+	if err := checkRequired(schema.Required, "required"); err != nil {
+		return err
+	}
+	for _, composition := range []struct {
+		keyword  string
+		branches []*jsonschema.Schema
+	}{
+		{"allOf", schema.AllOf}, {"anyOf", schema.AnyOf}, {"oneOf", schema.OneOf},
+	} {
+		for i, branch := range composition.branches {
+			location := fmt.Sprintf("%s[%d]", composition.keyword, i)
+			if branch == nil {
+				return fmt.Errorf("input schema %s must be a required-only schema", location)
+			}
+			// Remove the supported keywords from a shallow copy to detect all other constraints, including Extra.
+			rest := *branch
+			rest.Required, rest.Title, rest.Description, rest.Comment = nil, "", "", ""
+			remaining, err := json.Marshal(rest)
+			if err != nil {
+				return fmt.Errorf("invalid input schema %s: %w", location, err)
+			}
+			if string(remaining) != "true" && string(remaining) != "{}" {
+				return fmt.Errorf("input schema %s may only contain required, title, description and $comment; declare arguments in root properties", location)
+			}
+			if err := checkRequired(branch.Required, location); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // closedSchema reports whether an object schema rejects the unknown properties: the arguments that the handlers
