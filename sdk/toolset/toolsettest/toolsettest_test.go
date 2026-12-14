@@ -27,7 +27,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/perses/pkg/client/perseshttp"
 )
@@ -176,7 +176,7 @@ func TestConnectAndCallTool(t *testing.T) {
 		}),
 	}
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
-	session := Connect(t, echoToolset(), NewClient(t, perses), WithRuntime(runtime.WithClock(func() time.Time { return now })))
+	session := Connect(t, echoToolset(), NewClient(t, perses), WithRuntime(toolruntime.WithClock(func() time.Time { return now })))
 	result, text := CallTool(t, session, "perses_get_echo", map[string]any{"path": "hello"})
 	wantText := `{"at":"2026-01-02T12:00:00Z","body":"proxied","datasource":{"name":"a"},"prefix":"x"}`
 	if result.IsError || text != wantText {

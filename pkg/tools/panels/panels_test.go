@@ -28,7 +28,7 @@ import (
 	"github.com/perses/mcp-server/pkg/tools"
 	"github.com/perses/mcp-server/pkg/tools/internal/tooltest"
 	"github.com/perses/mcp-server/pkg/tools/prometheus/mcptools"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/prometheus/common/model"
 )
@@ -45,7 +45,7 @@ func newTestPanels(t *testing.T, perses *fakePerses) *panels {
 	perses.serveDatasources()
 	now := func() time.Time { return testNow }
 	client := tooltest.NewClient(t, perses)
-	p := New(client, runtime.New(client.V1(), runtime.WithClock(now)), testPanelsView).(*panels)
+	p := New(client, toolruntime.New(client.V1(), toolruntime.WithClock(now)), testPanelsView).(*panels)
 	p.now = now
 	p.installed.now = now
 	return p
@@ -462,7 +462,7 @@ func TestRenderPanelsTool(t *testing.T) {
 
 func TestPanelsWithoutTheView(t *testing.T) {
 	client := tooltest.NewClient(t, newFakePerses(t, nil))
-	if got := New(client, runtime.New(client.V1()), "").GetTools(); len(got) != 0 {
+	if got := New(client, toolruntime.New(client.V1()), "").GetTools(); len(got) != 0 {
 		t.Errorf("%d tools without the view, want none", len(got))
 	}
 }
@@ -471,7 +471,7 @@ func TestPanelsShareTheDatasourcesOfThePrometheusTools(t *testing.T) {
 	perses := newFakePerses(t, map[string]answer{globalProxy + "/api/v1/query": ok(`{"resultType":"vector","result":[]}`)})
 	perses.serveDatasources()
 	client := tooltest.NewClient(t, perses)
-	rt := runtime.New(client.V1(), runtime.WithClock(func() time.Time { return testNow }))
+	rt := toolruntime.New(client.V1(), toolruntime.WithClock(func() time.Time { return testNow }))
 	bindings, err := rt.Bind(mcptools.Toolset())
 	if err != nil {
 		t.Fatal(err)
@@ -497,8 +497,8 @@ func TestPanelsShareTheDatasourcesOfThePrometheusTools(t *testing.T) {
 func TestPanelsValidateTheDatasourceAsThePrometheusTools(t *testing.T) {
 	perses := newFakePerses(t, nil)
 	client := tooltest.NewClient(t, perses)
-	p := New(client, runtime.New(client.V1()), testPanelsView)
-	want, err := json.Marshal(runtime.DatasourceSchema(mcptools.Toolset()))
+	p := New(client, toolruntime.New(client.V1()), testPanelsView)
+	want, err := json.Marshal(toolruntime.DatasourceSchema(mcptools.Toolset()))
 	if err != nil {
 		t.Fatal(err)
 	}

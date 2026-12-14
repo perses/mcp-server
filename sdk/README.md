@@ -22,7 +22,7 @@ The HTTP client adds the Perses credentials to the requests so that the plugins 
 | Package                                        | Description                                                                                                                                                         |
 |------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | [`toolset`](./toolset)                         | The contract: `Toolset`, `Tool`, `Env`, `Datasource`, and helpers for the tools (`NewTool`, `JSONResult`, `ReadOnlyAnnotations`, `HTTPError`, `MaxBodyBytes`, ...). |
-| [`runtime`](./runtime)                         | Runs the toolsets in the server: binds their tools, resolves the datasources through the Perses API and queries them through the Perses proxy.                      |
+| [`toolruntime`](./toolruntime)                 | Runs the toolsets in the server: binds their tools, resolves the datasources through the Perses API and queries them through the Perses proxy.                      |
 | [`toolset/toolsettest`](./toolset/toolsettest) | Tests the toolsets end to end: a fake Perses API, an MCP session on the bound tools, and the conformance check `Check`.                                             |
 
 ## Responsibilities
@@ -34,7 +34,7 @@ The plugin provides:
 - `Parse`, which reads the plugin spec of a datasource of its kind and returns the settings that the tools apply (available as `Datasource.Settings()`), or an error when the tools can't use the datasource, e.g. `toolset.DirectURLError` for a datasource without a Perses proxy;
 - the handlers, which check their input, then resolve the datasource with `Env.Datasource` and query it with `Datasource.HTTPClient` and `Datasource.URL`.
 
-The host (the MCP server, through `runtime`) provides:
+The host (the MCP server, through `toolruntime`) provides:
 
 - the `datasource` argument, added to every tool: the datasource by name and project, else the default datasource of the kind;
 - the resolution of the datasource through the Perses API, with the Perses permissions of the user, and the call of `Parse`, cached;
@@ -178,7 +178,7 @@ func TestAcmeToolset(t *testing.T) {
 ```
 
 - `Perses` serves the datasources (global ones without `Project`) and passes the other requests, e.g. to the proxy (`/proxy/globaldatasources/<name>/...` or `/proxy/projects/<project>/datasources/<name>/...`), to `Handler`. `Received` and `Count` return the requests it got, e.g. to check that an invalid input doesn't query the datasource.
-- `Connect` binds the toolset with the runtime of the server and returns an MCP client session on its tools. `WithRuntime(runtime.WithClock(...))` fixes the time of the tools (`Env.Now`).
+- `Connect` binds the toolset with the runtime of the server and returns an MCP client session on its tools. `WithRuntime(toolruntime.WithClock(...))` fixes the time of the tools (`Env.Now`).
 - `CallTool` calls a tool and returns its result and its text.
 - `Check` checks the conventions of the server: the toolset binds, the tool names, the read-only annotations, the length of the descriptions, and the tools mentioned by the instructions.
 

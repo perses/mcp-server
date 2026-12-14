@@ -47,7 +47,7 @@ import (
 	"github.com/perses/mcp-server/pkg/tools/schema"
 	"github.com/perses/mcp-server/pkg/tools/validate"
 	"github.com/perses/mcp-server/pkg/tools/variable"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/ui"
 )
@@ -176,7 +176,7 @@ func buildTools(persesClient apiclient.ClientInterface, toolsets []*toolset.Tool
 	}
 	v1Client := persesClient.V1()
 	// The runtime is shared by the toolsets and the panels, which resolve the Prometheus datasources as its tools.
-	rt := runtime.New(v1Client)
+	rt := toolruntime.New(v1Client)
 	resources := []resource.Resource{
 		project.New(v1Client),
 		dashboard.New(persesClient),

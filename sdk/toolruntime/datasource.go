@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package runtime
+package toolruntime
 
 import (
 	"errors"
@@ -118,6 +118,19 @@ func setEscapedPath(u *url.URL, escaped string) error {
 	return nil
 }
 
+func redactRedirectLocation(location string) string {
+	u, err := url.Parse(location)
+	if err != nil || u.Opaque != "" {
+		return "<redacted>"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	u.RawFragment = ""
+	return u.String()
+}
+
 // target returns the URL to send a request to: the URL of the proxy of the datasource, with the path and the query of
 // the request. The request must target the proxy of the datasource: the same scheme and host as Perses, no user info, a
 // path under the proxy path, without .. segment, as the arguments of the tools end up in the paths. The URL is rebuilt
@@ -208,7 +221,8 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if resp.StatusCode/100 == 3 {
 		_ = resp.Body.Close()
 		return nil, &toolset.HTTPError{Status: resp.Status, Message: fmt.Sprintf(
-			"the redirect to %s is not followed: if Perses has moved, configure its new URL", resp.Header.Get("Location"))}
+			"the redirect to %s is not followed: if Perses has moved, configure its new URL",
+			redactRedirectLocation(resp.Header.Get("Location")))}
 	}
 	resp.Body = &limitedBody{ReadCloser: resp.Body, remaining: toolset.MaxBodyBytes}
 	return resp, nil

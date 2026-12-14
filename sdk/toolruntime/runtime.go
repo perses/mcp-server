@@ -14,7 +14,7 @@
 // Package runtime runs the toolsets of the datasource plugins in the MCP server: it adds the datasource argument to
 // their tools, resolves the datasources through the Perses API and gives the tools an HTTP client for the Perses proxy
 // of the datasource, with the Perses credentials.
-package runtime
+package toolruntime
 
 import (
 	"context"

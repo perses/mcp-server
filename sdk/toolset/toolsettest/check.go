@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 )
 
@@ -42,7 +42,7 @@ func Check(t testing.TB, ts *toolset.Toolset) {
 }
 
 func check(ts *toolset.Toolset) []string {
-	if _, err := runtime.New(nil).Bind(ts); err != nil {
+	if _, err := toolruntime.New(nil).Bind(ts); err != nil {
 		return []string{fmt.Sprintf("binding the toolset: %v", err)}
 	}
 	var problems []string

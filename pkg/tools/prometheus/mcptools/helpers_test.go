@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 	promDatasource "github.com/perses/plugins/prometheus/sdk/go/datasource"
@@ -212,7 +212,7 @@ func connect(t *testing.T, perses *fakePerses) *mcp.ClientSession {
 	for _, ds := range perses.datasources {
 		perses.Datasources = append(perses.Datasources, ds.toolsettestDatasource())
 	}
-	return toolsettest.Connect(t, Toolset(), toolsettest.NewClient(t, perses), toolsettest.WithRuntime(runtime.WithClock(func() time.Time { return testNow })))
+	return toolsettest.Connect(t, Toolset(), toolsettest.NewClient(t, perses), toolsettest.WithRuntime(toolruntime.WithClock(func() time.Time { return testNow })))
 }
 
 // call calls a tool and returns its text, failing when isError is not wantError.

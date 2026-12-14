@@ -151,9 +151,13 @@ func TestQueryParamsTransportKeepsTheParametersOfTheRequest(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
-	client := &http.Client{Transport: toolset.QueryParamsTransport(server.Client().Transport, map[string]string{
+	transport, err := toolset.QueryParamsTransport(server.Client().Transport, map[string]string{
 		"tenant": "configured", "cluster": "default", "query": "overridden",
-	})}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: transport}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/api/v1/query?cluster=explicit", strings.NewReader("query=up"))
 	if err != nil {
 		t.Fatal(err)
@@ -173,10 +177,13 @@ func TestQueryParamsTransportKeepsTheParametersOfTheRequest(t *testing.T) {
 }
 
 func TestQueryParamsTransportRejectsANonReplayableForm(t *testing.T) {
-	transport := toolset.QueryParamsTransport(roundTripFunc(func(*http.Request) (*http.Response, error) {
+	transport, err := toolset.QueryParamsTransport(roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Error("the request was sent")
 		return nil, errors.New("sent")
 	}), map[string]string{"tenant": "configured"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://example.invalid", io.NopCloser(strings.NewReader("tenant=explicit")))
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +191,12 @@ func TestQueryParamsTransportRejectsANonReplayableForm(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if _, err = transport.RoundTrip(req); err == nil || !strings.Contains(err.Error(), "no GetBody") {
 		t.Errorf("RoundTrip() error = %v, want no GetBody", err)
+	}
+}
+
+func TestQueryParamsTransportRequiresNext(t *testing.T) {
+	if _, err := toolset.QueryParamsTransport(nil, nil); err == nil {
+		t.Fatal("QueryParamsTransport(nil, nil) succeeded")
 	}
 }
 

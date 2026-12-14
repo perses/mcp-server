@@ -76,12 +76,12 @@ func ErrorMessage(body []byte) string {
 // a request already sets in its URL query or in its form body (application/x-www-form-urlencoded). It applies the
 // query parameters of a datasource, e.g. a tenant, that the Perses UI adds to its requests and the Perses proxy
 // doesn't. A client that retries a POST form as a GET with the form in the query doesn't get them twice. A request with
-// a form body must be replayable (GetBody set): the transport returns an error otherwise.
-func QueryParamsTransport(next http.RoundTripper, params map[string]string) http.RoundTripper {
+// a form body must be replayable (GetBody set): the transport returns an error otherwise. next must be non-nil.
+func QueryParamsTransport(next http.RoundTripper, params map[string]string) (http.RoundTripper, error) {
 	if next == nil {
-		next = http.DefaultTransport
+		return nil, errors.New("the next HTTP transport is required")
 	}
-	return &queryParamsTransport{next: next, params: params}
+	return &queryParamsTransport{next: next, params: params}, nil
 }
 
 type queryParamsTransport struct {

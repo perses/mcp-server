@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
 )
@@ -28,13 +28,13 @@ import (
 type Option func(*connectOptions)
 
 type connectOptions struct {
-	runtime    []runtime.Option
+	runtime    []toolruntime.Option
 	client     *mcp.ClientOptions
 	middleware []mcp.Middleware
 }
 
-// WithRuntime configures the runtime that binds the tools, e.g. WithRuntime(runtime.WithClock(now)).
-func WithRuntime(opts ...runtime.Option) Option {
+// WithRuntime configures the runtime that binds the tools, e.g. WithRuntime(toolruntime.WithClock(now)).
+func WithRuntime(opts ...toolruntime.Option) Option {
 	return func(o *connectOptions) { o.runtime = append(o.runtime, opts...) }
 }
 
@@ -57,7 +57,7 @@ func Connect(t testing.TB, ts *toolset.Toolset, client apiClient.ClientInterface
 	for _, opt := range opts {
 		opt(&options)
 	}
-	bindings, err := runtime.New(client, options.runtime...).Bind(ts)
+	bindings, err := toolruntime.New(client, options.runtime...).Bind(ts)
 	if err != nil {
 		t.Fatalf("binding the toolset: %v", err)
 	}

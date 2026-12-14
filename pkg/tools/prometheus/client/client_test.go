@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/perses/mcp-server/pkg/tools/prometheus/client"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
@@ -141,7 +141,7 @@ func TestNewAPIAppendsTheProxyPathToTheBasePath(t *testing.T) {
 		BaseURL: common.MustParseURL(server.URL + "/perses"),
 		Client:  server.Client(),
 	})
-	ds, err := runtime.New(persesClient).Resolve(t.Context(), testToolset(), &ref)
+	ds, err := toolruntime.New(persesClient).Resolve(t.Context(), testToolset(), &ref)
 	if err != nil {
 		t.Fatal(err)
 	}

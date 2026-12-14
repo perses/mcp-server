@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package runtime_test
+package toolruntime_test
 
 import (
 	"context"
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
@@ -34,7 +34,7 @@ import (
 // resolve resolves a datasource of the test toolset on perses.
 func resolve(t *testing.T, client apiClient.ClientInterface, ref toolset.Ref) toolset.Datasource {
 	t.Helper()
-	datasource, err := runtime.New(client).Resolve(t.Context(), newToolset(), &ref)
+	datasource, err := toolruntime.New(client).Resolve(t.Context(), newToolset(), &ref)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,8 @@ func TestDatasourceRejectsRedirectsAndOversizedResponses(t *testing.T) {
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/proxy/globaldatasources/logs/redirect":
-				http.Redirect(w, r, "/never", http.StatusFound)
+				w.Header().Set("Location", "https://alice:topsecret@example.invalid/next?access_token=hidden#fragment-value")
+				w.WriteHeader(http.StatusFound)
 			case "/proxy/globaldatasources/logs/large":
 				_, _ = io.WriteString(w, strings.Repeat("x", toolset.MaxBodyBytes+1))
 			default:
@@ -164,8 +165,17 @@ func TestDatasourceRejectsRedirectsAndOversizedResponses(t *testing.T) {
 
 	_, _, err := get(t, datasource, datasource.URL("redirect").String())
 	var redirect *toolset.HTTPError
-	if !errors.As(err, &redirect) || redirect.Status != "302 Found" || !strings.Contains(redirect.Message, "the redirect to /never is not followed") {
+	if !errors.As(err, &redirect) {
+		t.Fatalf("error = %v, want HTTP 302", err)
+	}
+	if redirect.Status != "302 Found" ||
+		!strings.Contains(redirect.Message, "the redirect to https://example.invalid/next is not followed") {
 		t.Errorf("error = %v, want HTTP 302", err)
+	}
+	for _, secret := range []string{"alice", "topsecret", "access_token", "hidden", "fragment-value"} {
+		if strings.Contains(redirect.Message, secret) {
+			t.Errorf("redirect error exposes %q: %s", secret, redirect.Message)
+		}
 	}
 	if _, _, err = get(t, datasource, datasource.URL("large").String()); !errors.Is(err, toolset.ErrResponseTooLarge) {
 		t.Errorf("error = %v, want %v", err, toolset.ErrResponseTooLarge)
@@ -190,7 +200,7 @@ func (*countingBody) Close() error { return nil }
 
 func TestLimitedBodyStopsReadingOverTheLimit(t *testing.T) {
 	underlying := &countingBody{}
-	body := runtime.NewLimitedBody(underlying)
+	body := toolruntime.NewLimitedBody(underlying)
 	data, err := io.ReadAll(body)
 	if !errors.Is(err, toolset.ErrResponseTooLarge) {
 		t.Fatalf("error = %v, want %v", err, toolset.ErrResponseTooLarge)
@@ -210,7 +220,7 @@ func TestLimitedBodyStopsReadingOverTheLimit(t *testing.T) {
 }
 
 func TestLimitedBodyReadsABodyOfTheLimit(t *testing.T) {
-	data, err := io.ReadAll(runtime.NewLimitedBody(io.NopCloser(strings.NewReader(strings.Repeat("x", toolset.MaxBodyBytes)))))
+	data, err := io.ReadAll(toolruntime.NewLimitedBody(io.NopCloser(strings.NewReader(strings.Repeat("x", toolset.MaxBodyBytes)))))
 	if err != nil || len(data) != toolset.MaxBodyBytes {
 		t.Errorf("ReadAll() = %d bytes, %v, want %d bytes", len(data), err, toolset.MaxBodyBytes)
 	}

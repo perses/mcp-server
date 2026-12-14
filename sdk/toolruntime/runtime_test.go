@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package runtime_test
+package toolruntime_test
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 )
@@ -97,7 +97,7 @@ func connect(t *testing.T, tools ...toolset.Tool) (*mcp.ClientSession, *toolsett
 			_, _ = w.Write([]byte("echo"))
 		}),
 	}
-	session := toolsettest.Connect(t, newToolset(tools...), toolsettest.NewClient(t, perses), toolsettest.WithRuntime(runtime.WithClock(func() time.Time { return testNow })))
+	session := toolsettest.Connect(t, newToolset(tools...), toolsettest.NewClient(t, perses), toolsettest.WithRuntime(toolruntime.WithClock(func() time.Time { return testNow })))
 	return session, perses
 }
 
@@ -107,7 +107,7 @@ func TestBindAddsTheDatasourceArgumentToACopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bindings, err := runtime.New(nil).Bind(newToolset(tool))
+	bindings, err := toolruntime.New(nil).Bind(newToolset(tool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestBindRejectsInvalidToolsets(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := runtime.New(nil).Bind(tt.toolset)
+			_, err := toolruntime.New(nil).Bind(tt.toolset)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("Bind() error = %v, want %q", err, tt.want)
 			}
@@ -297,7 +297,7 @@ func TestBindAcceptsAMapSchema(t *testing.T) {
 		}},
 		Handler: echoTool().Handler,
 	})
-	bindings, err := runtime.New(nil).Bind(ts)
+	bindings, err := toolruntime.New(nil).Bind(ts)
 	if err != nil {
 		t.Fatal(err)
 	}

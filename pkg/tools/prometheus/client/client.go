@@ -39,7 +39,11 @@ func NewAPI(ds toolset.Datasource) (v1.API, error) {
 		return nil, err
 	}
 	httpClient := ds.HTTPClient()
-	httpClient.Transport = &prometheusTransport{proxy: toolset.QueryParamsTransport(httpClient.Transport, settings.QueryParams)}
+	proxy, err := toolset.QueryParamsTransport(httpClient.Transport, settings.QueryParams)
+	if err != nil {
+		return nil, fmt.Errorf("error creating the Prometheus transport of %s: %w", ds.Ref(), err)
+	}
+	httpClient.Transport = &prometheusTransport{proxy: proxy}
 	client, err := api.NewClient(api.Config{Address: ds.URL("").String(), Client: httpClient})
 	if err != nil {
 		return nil, fmt.Errorf("error creating the Prometheus client of %s: %w", ds.Ref(), err)

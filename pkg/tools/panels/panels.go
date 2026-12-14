@@ -26,7 +26,7 @@ import (
 	"github.com/perses/mcp-server/pkg/tools"
 	"github.com/perses/mcp-server/pkg/tools/prometheus/mcptools"
 	"github.com/perses/mcp-server/pkg/tools/resource"
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	apiclient "github.com/perses/perses/pkg/client/api"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
@@ -43,7 +43,7 @@ const (
 // panels exposes perses_render_panels and the tool that its view calls to query the data.
 type panels struct {
 	// runtime resolves the Prometheus datasources as the tools of toolset (the Prometheus toolset) do.
-	runtime *runtime.Runtime
+	runtime *toolruntime.Runtime
 	toolset *toolset.Toolset
 	now     func() time.Time
 	// view is the HTML of the view of perses_render_panels.
@@ -57,7 +57,7 @@ type panels struct {
 // ui/mcp-apps (ui.PanelsHTML). It has no tools when the view is empty, i.e. when the server is built without it. rt
 // resolves the Prometheus datasources: share it with the tools of the Prometheus toolset (mcptools.Toolset), so that
 // they share the resolved datasources.
-func New(client apiclient.ClientInterface, rt *runtime.Runtime, view string) resource.Resource {
+func New(client apiclient.ClientInterface, rt *toolruntime.Runtime, view string) resource.Resource {
 	v1Client := client.V1()
 	return &panels{
 		runtime:   rt,
@@ -277,7 +277,7 @@ func readOnlyTool(tool *mcp.Tool, register func(server *mcp.Server)) *tools.Tool
 // objectSchema returns the input schema of a tool: the properties and the optional datasource of the toolset ts, as
 // the runtime adds it to the tools of the toolset.
 func objectSchema(ts *toolset.Toolset, properties map[string]*jsonschema.Schema, required ...string) *jsonschema.Schema {
-	properties[toolset.DatasourceArgument] = runtime.DatasourceSchema(ts)
+	properties[toolset.DatasourceArgument] = toolruntime.DatasourceSchema(ts)
 	return &jsonschema.Schema{
 		Type:                 tools.SchemaTypeObject,
 		Properties:           properties,

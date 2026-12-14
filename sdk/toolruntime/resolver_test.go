@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package runtime_test
+package toolruntime_test
 
 import (
 	"context"
@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/perses/mcp-server/sdk/runtime"
+	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
@@ -89,7 +89,7 @@ func TestResolveCachesAndRefreshesByReference(t *testing.T) {
 	now := time.Now()
 	var clock atomic.Pointer[time.Time]
 	clock.Store(&now)
-	rt := runtime.New(client, runtime.WithClock(func() time.Time { return *clock.Load() }))
+	rt := toolruntime.New(client, toolruntime.WithClock(func() time.Time { return *clock.Load() }))
 	ts := newToolset()
 
 	project := &toolset.Ref{Project: "demo"}
@@ -103,7 +103,7 @@ func TestResolveCachesAndRefreshesByReference(t *testing.T) {
 		}
 	}
 	version.Store(1)
-	later := now.Add(runtime.CacheTTL - time.Second)
+	later := now.Add(toolruntime.CacheTTL - time.Second)
 	clock.Store(&later)
 	got, err := rt.Resolve(t.Context(), ts, nil)
 	if err != nil || got.Settings() != (testSettings{Spec: `{"version":0}`}) || requests.Load() != 2 {
@@ -139,7 +139,7 @@ func TestResolveIsInterruptedByTheContext(t *testing.T) {
 		<-started
 		cancel()
 	}()
-	if _, err := runtime.New(client).Resolve(ctx, newToolset(), nil); err == nil {
+	if _, err := toolruntime.New(client).Resolve(ctx, newToolset(), nil); err == nil {
 		t.Fatal("Resolve() succeeded with a canceled context")
 	}
 }
@@ -155,7 +155,7 @@ func TestResolveRejectsAPersesURLWithCredentials(t *testing.T) {
 			base := common.MustParseURL(server.URL + suffix)
 			base.User = user
 			client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
-			_, err := runtime.New(client).Resolve(t.Context(), newToolset(), &toolset.Ref{Name: "metrics"})
+			_, err := toolruntime.New(client).Resolve(t.Context(), newToolset(), &toolset.Ref{Name: "metrics"})
 			if err == nil || !strings.Contains(err.Error(), "must not contain user info, a query or a fragment") {
 				t.Errorf("Resolve() with the URL %s error = %v, want rejected", base.Redacted(), err)
 			} else if strings.Contains(err.Error(), "topsecret") || strings.Contains(err.Error(), "admin") {
@@ -166,7 +166,7 @@ func TestResolveRejectsAPersesURLWithCredentials(t *testing.T) {
 	base := common.MustParseURL(server.URL)
 	base.User = url.User("admin")
 	client := apiClient.NewWithClient(&perseshttp.RESTClient{BaseURL: base, Client: server.Client()})
-	if _, err := runtime.New(client).Resolve(t.Context(), newToolset(), nil); err == nil {
+	if _, err := toolruntime.New(client).Resolve(t.Context(), newToolset(), nil); err == nil {
 		t.Error("Resolve() with user info in the URL succeeded")
 	}
 	if received := perses.Received(); len(received) != 0 {
@@ -300,7 +300,7 @@ func TestResolveRules(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			perses := &toolsettest.Perses{Datasources: tt.datasources, ForbidGlobalList: tt.forbidden}
-			got, err := runtime.New(toolsettest.NewClient(t, perses)).Resolve(t.Context(), newToolset(), tt.ref)
+			got, err := toolruntime.New(toolsettest.NewClient(t, perses)).Resolve(t.Context(), newToolset(), tt.ref)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("Resolve() error = %v, want %q", err, tt.wantErr)
@@ -322,7 +322,7 @@ func TestResolveProjectDefaultDoesNotListTheGlobalDatasources(t *testing.T) {
 		{Name: "other", Project: "demo", Kind: testKind, PluginSpec: proxied},
 		{Name: "local", Project: "demo", Kind: testKind, Default: true, PluginSpec: proxied},
 	}}
-	got, err := runtime.New(toolsettest.NewClient(t, perses)).Resolve(t.Context(), newToolset(), &toolset.Ref{Project: "demo"})
+	got, err := toolruntime.New(toolsettest.NewClient(t, perses)).Resolve(t.Context(), newToolset(), &toolset.Ref{Project: "demo"})
 	if err != nil || got.Ref() != (toolset.Ref{Name: "local", Project: "demo"}) {
 		t.Fatalf("Resolve() = %v, %v, want the project default", got, err)
 	}
@@ -338,7 +338,7 @@ func TestResolveProjectDefaultDoesNotListTheGlobalDatasources(t *testing.T) {
 // tools, for the host tools that don't validate it, without sending a request.
 func TestResolveRejectsInvalidReferences(t *testing.T) {
 	perses := &toolsettest.Perses{Datasources: []toolsettest.Datasource{{Name: "prom", Kind: testKind, Default: true, PluginSpec: proxied}}}
-	rt := runtime.New(toolsettest.NewClient(t, perses))
+	rt := toolruntime.New(toolsettest.NewClient(t, perses))
 	for _, tt := range []struct {
 		ref  toolset.Ref
 		want string

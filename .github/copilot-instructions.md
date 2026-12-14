@@ -2,7 +2,7 @@
 
 ## Trust model of the datasource toolsets (`sdk/`)
 
-- The toolsets (`sdk/toolset`, `sdk/runtime`, `pkg/tools/*/mcptools`) are the datasource plugins of
+- The toolsets (`sdk/toolset`, `sdk/toolruntime`, `pkg/tools/*/mcptools`) are the datasource plugins of
   [perses/plugins](https://github.com/perses/plugins). They are compiled into the MCP server, run in its process and
   are trusted as the server code is. Third-party plugins and plugins loaded at run time are out of scope.
 - Don't report that the code of a plugin or of a tool handler could read, replace or log the Perses credentials, e.g.
