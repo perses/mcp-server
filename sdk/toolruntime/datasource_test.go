@@ -139,9 +139,16 @@ func TestDatasourceReplacesTheAuthorizationOfTheRequests(t *testing.T) {
 func TestDatasourceURLEscapesThePath(t *testing.T) {
 	perses := &toolsettest.Perses{Datasources: []toolsettest.Datasource{{Name: "logs", Kind: testKind, PluginSpec: proxied}}}
 	datasource := resolve(t, toolsettest.NewClient(t, perses), toolset.Ref{Name: "logs"})
-	address := datasource.URL("api/v1/label/a b/values")
-	if address.Path != "/proxy/globaldatasources/logs/api/v1/label/a b/values" || !strings.HasSuffix(address.String(), "/label/a%20b/values") {
-		t.Errorf("URL() = %s (path %s)", address, address.Path)
+	for path, escaped := range map[string]string{
+		"api/v1/label/a b/values": "api/v1/label/a%20b/values",
+		"api/items/name ":         "api/items/name%20",
+		" name":                   "%20name",
+	} {
+		const prefix = "/proxy/globaldatasources/logs/"
+		address := datasource.URL(path)
+		if address.Path != prefix+path || address.EscapedPath() != prefix+escaped {
+			t.Errorf("URL(%q) = %s (path %q), want escaped path %q", path, address, address.Path, prefix+escaped)
+		}
 	}
 }
 

@@ -45,7 +45,6 @@ func proxyPath(ref toolset.Ref) string {
 
 // normalizePath returns path with a leading slash.
 func normalizePath(path string) string {
-	path = strings.TrimSpace(path)
 	if !strings.HasPrefix(path, "/") {
 		return "/" + path
 	}
