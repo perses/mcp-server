@@ -235,7 +235,7 @@ func candidatesOf[T v1.DatasourceInterface](kind, project string, datasources []
 // a canceled tool call then interrupts the requests in flight.
 func withContext(ctx context.Context, client apiClient.ClientInterface) apiClient.ClientInterface {
 	rest := client.RESTClient()
-	httpClient := *rest.Client
+	httpClient := *noRedirectClient(rest.Client)
 	httpClient.Transport = &contextTransport{ctx: ctx, next: rest.Client.Transport}
 	return apiClient.NewWithClient(&perseshttp.RESTClient{Headers: rest.Headers, BaseURL: rest.BaseURL, Client: &httpClient})
 }
