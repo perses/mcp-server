@@ -84,6 +84,7 @@ type Binding struct {
 //
 // Each tool must provide a closed *jsonschema.Schema object without a datasource property. Declare arguments in
 // properties and required. Composition and other whole-object constraints belong inside properties, not at the root.
+// Output schemas are not supported.
 func (r *Runtime) Bind(ts *toolset.Toolset) ([]Binding, error) {
 	if err := validateDatasource(ts); err != nil {
 		return nil, err
@@ -101,6 +102,9 @@ func (r *Runtime) Bind(ts *toolset.Toolset) ([]Binding, error) {
 		names[name] = true
 		if tool.Handler == nil {
 			return nil, fmt.Errorf("toolset %s: tool %s has no handler", ts.Name, name)
+		}
+		if tool.Definition.OutputSchema != nil {
+			return nil, fmt.Errorf("toolset %s: tool %s: output schemas are not supported", ts.Name, name)
 		}
 		schema, err := inputSchema(ts, tool.Definition)
 		if err != nil {

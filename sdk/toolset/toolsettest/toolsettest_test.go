@@ -279,3 +279,17 @@ func TestCheck(t *testing.T) {
 		t.Errorf("problems of a toolset name with a hyphen = %q", problems)
 	}
 }
+
+func TestCheckRejectsOutputSchemasAtBinding(t *testing.T) {
+	for name, schema := range map[string]*jsonschema.Schema{
+		"valid":   {Type: "object"},
+		"invalid": {Ref: "#/$defs/missing"},
+	} {
+		ts := echoToolset()
+		ts.Tools[0].Definition.OutputSchema = schema
+		problems := check(ts)
+		if len(problems) != 1 || !strings.Contains(problems[0], "toolset echo: tool perses_get_echo: output schemas are not supported") {
+			t.Errorf("%s output schema: expected a binding error, got %q", name, problems)
+		}
+	}
+}

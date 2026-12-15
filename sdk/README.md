@@ -52,6 +52,11 @@ property counts, because adding `datasource` could change their meaning. Check c
 before calling `Env.Datasource`. Individual properties can still use composition and references to `$defs`, e.g.
 Prometheus accepts a string or an array for `match`. `toolsettest.Check` checks the same contract.
 
+### Tool results
+
+Leave `OutputSchema` unset. `toolset.NewTool` returns compact JSON as text, not structured content. `Bind` rejects
+tools that declare an output schema so they cannot advertise structured results they don't provide.
+
 ## Example
 
 A minimal toolset for a fictional `AcmeDatasource` plugin, with one tool. The same code is tested in [`toolset/example_test.go`](./toolset/example_test.go).

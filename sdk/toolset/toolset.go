@@ -82,7 +82,7 @@ type Toolset struct {
 // Tool is a tool of a toolset.
 type Tool struct {
 	// Definition is the MCP definition of the tool. InputSchema must be a closed *jsonschema.Schema object.
-	// Declare arguments in Properties and Required, without datasource: the server adds it.
+	// Declare arguments in Properties and Required, without datasource: the server adds it. Leave OutputSchema nil.
 	Definition *mcp.Tool
 	// Handler runs the tool.
 	Handler Handler
