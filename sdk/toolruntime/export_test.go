@@ -28,5 +28,8 @@ func NewLimitedBody(body io.ReadCloser) io.ReadCloser {
 
 // CacheSize returns the number of datasources cached for the toolset.
 func (r *Runtime) CacheSize(ts *toolset.Toolset) int {
-	return r.resolverOf(ts).cacheSize()
+	res := r.resolverOf(ts)
+	res.mutex.Lock()
+	defer res.mutex.Unlock()
+	return len(res.cache)
 }

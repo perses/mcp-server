@@ -269,17 +269,27 @@ func TestProxyRequestsUseThePersesCredentials(t *testing.T) {
 }
 
 func TestListMetricNamesWithUnavailableMetadata(t *testing.T) {
-	perses := newFakePerses(t, map[string]answer{
-		globalProxy + "/api/v1/label/__name__/values": ok(`["up"]`),
-		globalProxy + "/api/v1/metadata":              {status: http.StatusBadGateway, body: "upstream down"},
-	})
-	output := decode(t, call(t, connect(t, perses), ListMetricNamesToolName, map[string]any{"include_metadata": true}, false))
-	if !reflect.DeepEqual(output["metrics"], []any{map[string]any{"name": "up"}}) {
-		t.Errorf("metrics = %v, want the names as objects", output["metrics"])
-	}
-	warnings, _ := output["warnings"].([]any)
-	if len(warnings) != 1 || !strings.Contains(warnings[0].(string), "HTTP 502 Bad Gateway: upstream down") || !strings.Contains(warnings[0].(string), GetMetricMetadataToolName) {
-		t.Errorf("warnings = %v", output["warnings"])
+	for _, tt := range []struct {
+		metadata answer
+		want     string
+	}{
+		{answer{status: http.StatusBadGateway, body: "upstream down"}, "HTTP 502 Bad Gateway: upstream down"},
+		{answer{status: http.StatusOK, body: `{"status":"error","errorType":"timeout","error":"incomplete metadata","data":{"up":[{"type":"gauge"}]}}`}, "incomplete metadata"},
+	} {
+		t.Run(tt.want, func(t *testing.T) {
+			perses := newFakePerses(t, map[string]answer{
+				globalProxy + "/api/v1/label/__name__/values": ok(`["up"]`),
+				globalProxy + "/api/v1/metadata":              tt.metadata,
+			})
+			output := decode(t, call(t, connect(t, perses), ListMetricNamesToolName, map[string]any{"include_metadata": true}, false))
+			if !reflect.DeepEqual(output["metrics"], []any{map[string]any{"name": "up"}}) {
+				t.Errorf("metrics = %v, want the names as objects", output["metrics"])
+			}
+			warnings, _ := output["warnings"].([]any)
+			if len(warnings) != 1 || !strings.Contains(warnings[0].(string), tt.want) || !strings.Contains(warnings[0].(string), GetMetricMetadataToolName) {
+				t.Errorf("warnings = %v", output["warnings"])
+			}
+		})
 	}
 }
 

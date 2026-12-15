@@ -1170,26 +1170,14 @@
                 "description": "Datasource name, e.g. \"prometheus\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -1344,26 +1332,14 @@
                 "description": "Datasource name, e.g. \"loki\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -1415,26 +1391,14 @@
                 "description": "Datasource name, e.g. \"loki\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -1642,26 +1606,14 @@
                 "description": "Datasource name, e.g. \"prometheus\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -1734,26 +1686,14 @@
                 "description": "Datasource name, e.g. \"prometheus\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -1838,26 +1778,14 @@
                 "description": "Datasource name, e.g. \"prometheus\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -2088,26 +2016,14 @@
                 "description": "Datasource name, e.g. \"prometheus\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -2198,26 +2114,14 @@
                 "description": "Datasource name, e.g. \"prometheus\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -2285,26 +2189,14 @@
                 "description": "Datasource name, e.g. \"prometheus\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },
@@ -2762,26 +2654,14 @@
                 "description": "Datasource name, e.g. \"loki\".",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               },
               "project": {
                 "description": "Project of a project datasource. Omit for a global datasource.",
                 "maxLength": 75,
                 "minLength": 1,
-                "not": {
-                  "enum": [
-                    ".",
-                    ".."
-                  ]
-                },
-                "pattern": "^[a-zA-Z0-9_.-]+$",
+                "pattern": "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$",
                 "type": "string"
               }
             },

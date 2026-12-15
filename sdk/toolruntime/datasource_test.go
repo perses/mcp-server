@@ -151,7 +151,7 @@ func TestDatasourceRejectsRedirectsAndOversizedResponses(t *testing.T) {
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/proxy/globaldatasources/logs/redirect":
-				w.Header().Set("Location", "https://alice:topsecret@example.invalid/next?access_token=hidden#fragment-value")
+				w.Header().Set("Location", "http://alice:topsecret@"+r.Host+"/never?access_token=hidden#fragment-value")
 				w.WriteHeader(http.StatusFound)
 			case "/proxy/globaldatasources/logs/large":
 				_, _ = io.WriteString(w, strings.Repeat("x", toolset.MaxBodyBytes+1))
@@ -161,7 +161,8 @@ func TestDatasourceRejectsRedirectsAndOversizedResponses(t *testing.T) {
 			}
 		}),
 	}
-	datasource := resolve(t, toolsettest.NewClient(t, perses), toolset.Ref{Name: "logs"})
+	client := toolsettest.NewClient(t, perses)
+	datasource := resolve(t, client, toolset.Ref{Name: "logs"})
 
 	_, _, err := get(t, datasource, datasource.URL("redirect").String())
 	var redirect *toolset.HTTPError
@@ -169,7 +170,7 @@ func TestDatasourceRejectsRedirectsAndOversizedResponses(t *testing.T) {
 		t.Fatalf("error = %v, want HTTP 302", err)
 	}
 	if redirect.Status != "302 Found" ||
-		!strings.Contains(redirect.Message, "the redirect to https://example.invalid/next is not followed") {
+		!strings.Contains(redirect.Message, "the redirect to "+client.RESTClient().BaseURL.String()+"/never is not followed") {
 		t.Errorf("error = %v, want HTTP 302", err)
 	}
 	for _, secret := range []string{"alice", "topsecret", "access_token", "hidden", "fragment-value"} {

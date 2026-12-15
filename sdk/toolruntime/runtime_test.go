@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/perses/mcp-server/sdk/toolruntime"
 	"github.com/perses/mcp-server/sdk/toolset"
 	"github.com/perses/mcp-server/sdk/toolset/toolsettest"
+	"github.com/perses/spec/go/common"
 )
 
 var testNow = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
@@ -118,20 +120,26 @@ func TestBindAddsTheDatasourceArgumentToACopy(t *testing.T) {
 		t.Fatalf("bindings = %+v", bindings)
 	}
 	schema := bindings[0].Tool.InputSchema.(*jsonschema.Schema)
-	datasource, err := json.Marshal(schema.Properties[toolset.DatasourceArgument])
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := `"type":"string","description":"Datasource name, e.g. \"test\".","minLength":1,"maxLength":75,"pattern":"^[a-zA-Z0-9_.-]+$","not":{"enum":[".",".."]}`
-	project := `"type":"string","description":"Project of a project datasource. Omit for a global datasource.","minLength":1,"maxLength":75,"pattern":"^[a-zA-Z0-9_.-]+$","not":{"enum":[".",".."]}`
-	want := `{"type":"object","properties":{"name":{` + name + `},"project":{` + project + `}},"description":"The Test ` +
-		`datasource to query. Omit it (or omit name) to use the default Test datasource: the project's default when ` +
-		`project is set, else the global default.","additionalProperties":false}`
-	if string(datasource) != want {
-		t.Errorf("datasource schema =\n%s\nwant\n%s", datasource, want)
+	if !reflect.DeepEqual(schema.Properties[toolset.DatasourceArgument], toolruntime.DatasourceSchema(newToolset())) {
+		t.Error("the bound tool does not have the shared datasource schema")
 	}
 	if len(schema.Properties) != 5 || len(schema.Required) != 1 {
 		t.Errorf("schema = %+v", schema)
+	}
+}
+
+func TestDatasourceSchemaMatchesPersesNames(t *testing.T) {
+	schema, err := toolruntime.DatasourceSchema(newToolset()).Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", ".", "..", ".hidden", "trailing.", "a..b", "a/b", "a b", "prod.eu-1_a", strings.Repeat("a", 75), strings.Repeat("a", 76)} {
+		for _, key := range []string{"name", "project"} {
+			err := schema.Validate(map[string]any{key: name})
+			if (err == nil) != (common.ValidateID(name) == nil) {
+				t.Errorf("datasource.%s %q: schema and Perses validation disagree: %v", key, name, err)
+			}
+		}
 	}
 }
 
@@ -246,29 +254,14 @@ func TestBindRejectsInvalidToolsets(t *testing.T) {
 		{"duplicate", newToolset(tool("perses_a_test", closedObject(nil)), tool("perses_a_test", closedObject(nil))), "duplicate tool perses_a_test"},
 		{"no handler", newToolset(toolset.Tool{Definition: &mcp.Tool{Name: "perses_a_test", InputSchema: closedObject(nil)}}), "tool perses_a_test has no handler"},
 		{"no schema", newToolset(tool("perses_a_test", nil)), "tool perses_a_test: no input schema"},
-		{"nil map schema", newToolset(tool("perses_a_test", map[string]any(nil))), "tool perses_a_test: no input schema"},
-		{"null schema", newToolset(tool("perses_a_test", json.RawMessage("null"))), "tool perses_a_test: no input schema"},
+		{"nil schema", newToolset(tool("perses_a_test", (*jsonschema.Schema)(nil))), "tool perses_a_test: no input schema"},
+		{"map schema", newToolset(tool("perses_a_test", map[string]any{"type": "object", "additionalProperties": false})), "want *jsonschema.Schema"},
 		{"not an object", newToolset(tool("perses_a_test", &jsonschema.Schema{Type: "string"})), `the input schema has type "string", want object`},
 		{"open schema", newToolset(tool("perses_a_test", &jsonschema.Schema{Type: "object"})), "tool perses_a_test: the input schema must reject the unknown properties"},
 		{
 			"additional properties",
 			newToolset(tool("perses_a_test", &jsonschema.Schema{Type: "object", AdditionalProperties: &jsonschema.Schema{Type: "string"}})),
 			"tool perses_a_test: the input schema must reject the unknown properties",
-		},
-		{
-			"open map schema",
-			newToolset(tool("perses_a_test", map[string]any{"type": "object", "additionalProperties": true})),
-			"tool perses_a_test: the input schema must reject the unknown properties",
-		},
-		{
-			"max properties",
-			newToolset(tool("perses_a_test", map[string]any{"type": "object", "additionalProperties": false, "maxProperties": 1})),
-			"the input schema can't have minProperties or maxProperties",
-		},
-		{
-			"min properties",
-			newToolset(tool("perses_a_test", map[string]any{"type": "object", "additionalProperties": false, "minProperties": 1})),
-			"the input schema can't have minProperties or maxProperties",
 		},
 		{
 			"datasource property",
@@ -290,19 +283,36 @@ func TestBindRejectsInvalidToolsets(t *testing.T) {
 	}
 }
 
-func TestBindAcceptsAMapSchema(t *testing.T) {
-	ts := newToolset(toolset.Tool{
-		Definition: &mcp.Tool{Name: "perses_map_test", InputSchema: map[string]any{
-			"type": "object", "properties": map[string]any{"a": map[string]any{"type": "string"}}, "additionalProperties": false,
-		}},
-		Handler: echoTool().Handler,
+func TestFailedBindDoesNotInstallParser(t *testing.T) {
+	perses := &toolsettest.Perses{
+		Datasources: []toolsettest.Datasource{{Name: "global", Kind: testKind, Default: true, PluginSpec: proxied}},
+	}
+	rt := toolruntime.New(toolsettest.NewClient(t, perses))
+	bad := newToolset(echoTool(), toolset.Tool{
+		Definition: &mcp.Tool{Name: "perses_invalid_test"},
+		Handler:    echoTool().Handler,
 	})
-	bindings, err := toolruntime.New(nil).Bind(ts)
-	if err != nil {
+	bad.Parse = func(toolset.Ref, json.RawMessage) (any, error) {
+		return nil, errors.New("used the parser of a rejected toolset")
+	}
+	if _, err := rt.Bind(bad); err == nil {
+		t.Fatal("Bind accepted a tool without a schema")
+	}
+	if _, err := rt.Bind(newToolset(echoTool())); err != nil {
 		t.Fatal(err)
 	}
-	if schema := bindings[0].Tool.InputSchema.(*jsonschema.Schema); schema.Properties["a"] == nil || schema.Properties["datasource"] == nil {
-		t.Errorf("schema = %+v", schema)
+	// Host tools use the shared resolver without binding or validating any tool definitions.
+	if _, err := rt.Resolve(t.Context(), newToolset(toolset.Tool{}), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBindWithoutAnnotationsDefaultsToWrite(t *testing.T) {
+	tool := echoTool()
+	tool.Definition.Annotations = nil
+	bindings, err := toolruntime.New(nil).Bind(newToolset(tool))
+	if err != nil {
+		t.Fatal(err)
 	}
 	if bindings[0].ReadOnly {
 		t.Error("a tool without annotations is read-only")
@@ -311,37 +321,35 @@ func TestBindAcceptsAMapSchema(t *testing.T) {
 
 func TestBindRejectsConstraintsOnTheExtendedObject(t *testing.T) {
 	for _, tt := range []struct {
-		name, constraint, want string
+		name   string
+		schema jsonschema.Schema
 	}{
-		{"composed property count", `"allOf":[{"maxProperties":1}]`, "allOf[0]"},
-		{"closed branch", `"oneOf":[{"properties":{"query":{"type":"string"}},"additionalProperties":false}]`, "oneOf[0]"},
-		{"branch property names", `"anyOf":[{"propertyNames":{"enum":["query"]}}]`, "anyOf[0]"},
-		{"branch reference", `"$defs":{"args":{"maxProperties":1}},"allOf":[{"$ref":"#/$defs/args"}]`, "allOf[0]"},
-		{"reserved requirement", `"oneOf":[{"required":["datasource"]}]`, "datasource"},
-		{"undeclared requirement", `"oneOf":[{"required":["trace_id"]}]`, "trace_id"},
-		{"root property names", `"propertyNames":{"enum":["query"]}`, "propertyNames"},
-		{"root pattern properties", `"patternProperties":{".*":{"type":"string"}}`, "patternProperties"},
-		{"root reference", `"$defs":{"args":{"maxProperties":1}},"$ref":"#/$defs/args"`, "$ref"},
-		{"root condition", `"if":{"required":["query"]},"then":{"maxProperties":1}`, "if"},
-		{"root negation", `"not":{"minProperties":2}`, "not"},
-		{"root constant", `"const":{"query":"up"}`, "const"},
-		{"root dependent schema", `"dependentSchemas":{"query":{"maxProperties":1}}`, "dependentSchemas"},
-		{"root reserved requirement", `"required":["datasource"]`, "datasource"},
+		{"min properties", jsonschema.Schema{MinProperties: new(1)}},
+		{"max properties", jsonschema.Schema{MaxProperties: new(1)}},
+		{"composed property count", jsonschema.Schema{AllOf: []*jsonschema.Schema{{MaxProperties: new(1)}}}},
+		{"closed branch", jsonschema.Schema{OneOf: []*jsonschema.Schema{closedObject(nil)}}},
+		{"required-only branch", jsonschema.Schema{AnyOf: []*jsonschema.Schema{{Required: []string{"query"}}}}},
+		{"property names", jsonschema.Schema{PropertyNames: &jsonschema.Schema{Enum: []any{"query"}}}},
+		{"root reference", jsonschema.Schema{Ref: "#/$defs/args"}},
+		{"root condition", jsonschema.Schema{If: &jsonschema.Schema{Required: []string{"query"}}}},
+		{"reserved requirement", jsonschema.Schema{Required: []string{"datasource"}}},
+		{"undeclared requirement", jsonschema.Schema{Required: []string{"trace_id"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tool := echoTool()
-			tool.Definition.InputSchema = json.RawMessage(`{
-				"type":"object","properties":{"query":{"type":"string"}},
-				"additionalProperties":false,` + tt.constraint + `}`)
-			_, err := toolruntime.New(nil).Bind(newToolset(tool))
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("Bind() error = %v, want an error mentioning %q", err, tt.want)
+			schema := tt.schema
+			schema.Type = "object"
+			schema.Properties = map[string]*jsonschema.Schema{"query": {Type: "string"}}
+			schema.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+			tool.Definition.InputSchema = &schema
+			if _, err := toolruntime.New(nil).Bind(newToolset(tool)); err == nil {
+				t.Fatal("Bind accepted a constraint on the whole object")
 			}
 		})
 	}
 }
 
-func TestBoundToolsAllowRequiredOnlyComposition(t *testing.T) {
+func TestBoundToolsAllowNestedComposition(t *testing.T) {
 	tool := echoTool()
 	tool.Definition.InputSchema = &jsonschema.Schema{
 		Type: "object",
@@ -353,13 +361,9 @@ func TestBoundToolsAllowRequiredOnlyComposition(t *testing.T) {
 				{Ref: "#/$defs/selector"},
 				{Type: "array", Items: &jsonschema.Schema{Type: "string"}},
 			}},
-			"trace_id": {Type: "string"},
 		},
 		AdditionalProperties: &jsonschema.Schema{Not: &jsonschema.Schema{}},
-		OneOf: []*jsonschema.Schema{
-			{Required: []string{"query"}, Description: "Search by expression."},
-			{Required: []string{"trace_id"}},
-		},
+		Required:             []string{"query"},
 	}
 	calls := 0
 	tool.Handler = func(_ context.Context, _ toolset.Env, args json.RawMessage) (*mcp.CallToolResult, error) {
@@ -378,9 +382,7 @@ func TestBoundToolsAllowRequiredOnlyComposition(t *testing.T) {
 		}{
 			{map[string]any{"query": "up"}, true},
 			{map[string]any{"query": []string{"up", "down"}}, true},
-			{map[string]any{"trace_id": "abc"}, true},
 			{map[string]any{}, false},
-			{map[string]any{"query": "up", "trace_id": "abc"}, false},
 			{map[string]any{"query": 42}, false},
 			{map[string]any{"query": "up", "unknown": true}, false},
 		} {

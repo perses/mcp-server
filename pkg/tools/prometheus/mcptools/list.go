@@ -137,9 +137,10 @@ type metricMetadataOutput struct {
 
 // listing is the result of a label names or label values request.
 type listing struct {
-	datasource toolset.Datasource
-	values     []string
-	warnings   []string
+	ref      toolset.Ref
+	api      v1.API
+	values   []string
+	warnings []string
 }
 
 // listRequest is a request for label names or label values.
@@ -201,7 +202,7 @@ func list(ctx context.Context, env toolset.Env, request listRequest) (*listing, 
 		return nil, err
 	}
 	allWarnings := append(settings.Warnings(datasource.Ref()), warnings...)
-	return &listing{datasource: datasource, values: values, warnings: append(allWarnings, infos...)}, nil
+	return &listing{ref: datasource.Ref(), api: promAPI, values: values, warnings: append(allWarnings, infos...)}, nil
 }
 
 // errListTooLarge asks to narrow a list that Prometheus returns over toolset.MaxBodyBytes: search can't, as it filters the list
@@ -259,20 +260,22 @@ func listMetricNames(ctx context.Context, env toolset.Env, input listMetricNames
 		}
 	}
 	returned, namesPage := firstPage(names.values, limit, defaultLimit)
-	output := &metricNamesOutput{Datasource: names.datasource.Ref(), page: namesPage, Metrics: returned, Warnings: names.warnings}
+	output := &metricNamesOutput{Datasource: names.ref, page: namesPage, Metrics: returned, Warnings: names.warnings}
 	if input.IncludeMetadata {
 		var metadata map[string][]v1.Metadata
 		var metadataErr error
 		if len(returned) > 0 {
-			metadata, metadataErr = fetchMetadata(ctx, names.datasource, "")
-			if errors.Is(metadataErr, client.ErrTooMuchData) {
+			metadata, metadataErr = names.api.Metadata(ctx, "", "")
+			if errors.Is(metadataErr, toolset.ErrResponseTooLarge) {
 				// The metadata of all the metrics is too large: only the returned metrics are looked up.
-				metadata, metadataErr = lookupMetadata(ctx, names.datasource, returned)
+				metadata, metadataErr = lookupMetadata(ctx, names.api, returned)
 			}
 		}
 		if metadataErr != nil {
+			// Prometheus can return partial data alongside an error.
+			metadata = nil
 			output.Warnings = append(output.Warnings, fmt.Sprintf("metadata unavailable (%s): use %s for specific metrics",
-				metadataErr, GetMetricMetadataToolName))
+				client.APIError(names.ref, metadataErr), GetMetricMetadataToolName))
 		}
 		infos := make([]metricInfo, 0, len(returned))
 		for _, name := range returned {
@@ -294,7 +297,7 @@ func listLabelNames(ctx context.Context, env toolset.Env, input listLabelNamesIn
 		return nil, err
 	}
 	returned, labelsPage := firstPage(labels.values, input.Limit, defaultLabelsLimit)
-	return &labelNamesOutput{Datasource: labels.datasource.Ref(), page: labelsPage, Labels: returned, Warnings: labels.warnings}, nil
+	return &labelNamesOutput{Datasource: labels.ref, page: labelsPage, Labels: returned, Warnings: labels.warnings}, nil
 }
 
 func listLabelValues(ctx context.Context, env toolset.Env, input listLabelValuesInput) (any, error) {
@@ -305,7 +308,7 @@ func listLabelValues(ctx context.Context, env toolset.Env, input listLabelValues
 		return nil, err
 	}
 	returned, valuesPage := firstPage(values.values, input.Limit, defaultValuesLimit)
-	return &labelValuesOutput{Datasource: values.datasource.Ref(), Label: input.Label, page: valuesPage, Values: returned, Warnings: values.warnings}, nil
+	return &labelValuesOutput{Datasource: values.ref, Label: input.Label, page: valuesPage, Values: returned, Warnings: values.warnings}, nil
 }
 
 // suffixTypes are the suffixes of the series of a metric family, with the types of the families that have them, as
@@ -364,22 +367,9 @@ func shortenHelp(help string) string {
 	return strings.TrimSpace(string(runes[:maxHelpLength-1])) + "…"
 }
 
-// fetchMetadata returns the metadata of a metric, or of all the metrics when metric is empty.
-func fetchMetadata(ctx context.Context, datasource toolset.Datasource, metric string) (map[string][]v1.Metadata, error) {
-	promAPI, err := client.NewAPI(datasource)
-	if err != nil {
-		return nil, err
-	}
-	metadata, err := promAPI.Metadata(ctx, metric, "")
-	if err != nil {
-		return nil, client.APIError(datasource.Ref(), err)
-	}
-	return metadata, nil
-}
-
 // metricMetadata returns the metadata of a metric, looked up under its own name first, then under its family name.
-func metricMetadata(ctx context.Context, datasource toolset.Datasource, metric string) ([]v1.Metadata, error) {
-	metadata, err := fetchMetadata(ctx, datasource, metric)
+func metricMetadata(ctx context.Context, api v1.API, metric string) ([]v1.Metadata, error) {
+	metadata, err := api.Metadata(ctx, metric, "")
 	if err != nil {
 		return nil, err
 	}
@@ -390,7 +380,7 @@ func metricMetadata(ctx context.Context, datasource toolset.Datasource, metric s
 	if !ok {
 		return nil, nil
 	}
-	if metadata, err = fetchMetadata(ctx, datasource, family); err != nil {
+	if metadata, err = api.Metadata(ctx, family, ""); err != nil {
 		return nil, err
 	}
 	return findMetadata(metadata, metric), nil
@@ -398,14 +388,14 @@ func metricMetadata(ctx context.Context, datasource toolset.Datasource, metric s
 
 // lookupMetadata looks up the metadata of each metric (metricMetadata), metadataConcurrency at a time, and returns
 // the metadata found by metric name. The first error cancels the lookups in progress and is returned.
-func lookupMetadata(ctx context.Context, datasource toolset.Datasource, metrics []string) (map[string][]v1.Metadata, error) {
+func lookupMetadata(ctx context.Context, api v1.API, metrics []string) (map[string][]v1.Metadata, error) {
 	results := make([][]v1.Metadata, len(metrics))
 	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(metadataConcurrency)
 	for i, metric := range metrics {
 		group.Go(func() error {
 			var err error
-			results[i], err = metricMetadata(ctx, datasource, metric)
+			results[i], err = metricMetadata(ctx, api, metric)
 			return err
 		})
 	}
@@ -434,9 +424,13 @@ func getMetricMetadata(ctx context.Context, env toolset.Env, input getMetricMeta
 	if err != nil {
 		return nil, err
 	}
-	metadata, err := lookupMetadata(ctx, datasource, input.Metrics)
+	api, err := client.NewAPI(datasource)
 	if err != nil {
 		return nil, err
+	}
+	metadata, err := lookupMetadata(ctx, api, input.Metrics)
+	if err != nil {
+		return nil, client.APIError(datasource.Ref(), err)
 	}
 	output := &metricMetadataOutput{Datasource: datasource.Ref(), Metadata: metadata, Missing: []string{}, Warnings: settings.Warnings(datasource.Ref())}
 	for _, metric := range input.Metrics {

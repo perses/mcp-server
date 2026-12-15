@@ -28,6 +28,7 @@ import (
 	"github.com/perses/mcp-server/sdk/toolset"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
 	"github.com/perses/perses/pkg/client/perseshttp"
+	v1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/perses/spec/go/datasource"
 )
 
@@ -103,13 +104,6 @@ func (r *resolver) Resolve(ctx context.Context, input *toolset.Ref) (*proxyDatas
 	return resolved, nil
 }
 
-// cacheSize returns the number of cached datasources.
-func (r *resolver) cacheSize() int {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
-	return len(r.cache)
-}
-
 // candidate is a datasource of the requested kind that may be the default one.
 type candidate struct {
 	ref  toolset.Ref
@@ -140,15 +134,10 @@ func (r *resolver) resolveUncached(client apiClient.ClientInterface, key toolset
 		if err != nil {
 			return nil, fmt.Errorf("error listing the datasources of project '%s': %w", key.Project, err)
 		}
-		specs := map[string]datasource.Spec{}
-		for _, ds := range datasources {
-			specs[ds.Metadata.Name] = ds.Spec
-		}
-		projectCandidates := r.candidates(specs, key.Project)
-		if resolved, found, err := r.resolveDefault(projectCandidates); found {
+		candidates = candidatesOf(r.kind, key.Project, datasources)
+		if resolved, found, err := r.resolveDefault(candidates); found {
 			return resolved, err
 		}
-		candidates = projectCandidates
 	}
 	globals, err := client.GlobalDatasource().List("")
 	if err != nil {
@@ -160,11 +149,7 @@ func (r *resolver) resolveUncached(client apiClient.ClientInterface, key toolset
 		}
 		globals = nil
 	}
-	specs := map[string]datasource.Spec{}
-	for _, ds := range globals {
-		specs[ds.Metadata.Name] = ds.Spec
-	}
-	globalCandidates := r.candidates(specs, "")
+	globalCandidates := candidatesOf(r.kind, "", globals)
 	if resolved, found, err := r.resolveDefault(globalCandidates); found {
 		return resolved, err
 	}
@@ -232,12 +217,14 @@ func (r *resolver) resolveNamed(client apiClient.ClientInterface, key toolset.Re
 	return r.load(key, spec)
 }
 
-// candidates returns the datasources of the requested kind in a scope, sorted by name.
-func (r *resolver) candidates(specs map[string]datasource.Spec, project string) []candidate {
-	var candidates []candidate
-	for name, spec := range specs {
-		if spec.Plugin.Kind == r.kind {
-			candidates = append(candidates, candidate{ref: toolset.Ref{Name: name, Project: project}, spec: spec})
+// candidatesOf returns the datasources of the requested kind in a scope, sorted by name.
+func candidatesOf[T v1.DatasourceInterface](kind, project string, datasources []T) []candidate {
+	filtered := v1.FilterDatasource(kind, nil, datasources)
+	candidates := make([]candidate, len(filtered))
+	for i, ds := range filtered {
+		candidates[i] = candidate{
+			ref:  toolset.Ref{Name: ds.GetMetadata().GetName(), Project: project},
+			spec: ds.GetDatasourceSpec(),
 		}
 	}
 	slices.SortFunc(candidates, func(a, b candidate) int { return cmp.Compare(a.ref.Name, b.ref.Name) })

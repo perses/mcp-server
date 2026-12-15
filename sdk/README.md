@@ -30,7 +30,7 @@ The HTTP client adds the Perses credentials to the requests so that the plugins 
 The plugin provides:
 
 - a lowercase toolset name (`^[a-z0-9_-]+$`), the value of the `resources` setting that enables its tools;
-- the tool definitions: names starting with `perses_` and containing the toolset name, read-only annotations, short descriptions, and closed input schemas (`additionalProperties: {not: {}}` or `false`) **without** a `datasource` property or root `minProperties`/`maxProperties`;
+- the tool definitions: names starting with `perses_` and containing the toolset name, read-only annotations, short descriptions, and [closed input schemas](#input-schema-constraints) **without** a `datasource` property;
 - `Parse`, which reads the plugin spec of a datasource of its kind and returns the settings that the tools apply (available as `Datasource.Settings()`), or an error when the tools can't use the datasource, e.g. `toolset.DirectURLError` for a datasource without a Perses proxy;
 - the handlers, which check their input, then resolve the datasource with `Env.Datasource` and query it with `Datasource.HTTPClient` and `Datasource.URL`.
 
@@ -43,34 +43,14 @@ The host (the MCP server, through `toolruntime`) provides:
 
 ### Input schema constraints
 
-Declare all arguments in the root `properties`. Root `allOf`, `anyOf` and `oneOf` branches may contain only
-`required` lists naming those arguments (plus `title`, `description` and `$comment`). For example, an exclusive choice
-between two arguments can use:
+Use a `*jsonschema.Schema` with `Type: "object"` and `AdditionalProperties: &jsonschema.Schema{Not: &jsonschema.Schema{}}`
+(`additionalProperties: false`). Declare arguments in `Properties` and list mandatory ones in `Required`. The runtime
+adds `datasource` to a copy of the schema and removes it from the arguments before calling the handler.
 
-```json
-{
-  "type": "object",
-  "properties": {
-    "query": {"type": "string"},
-    "trace_id": {"type": "string"}
-  },
-  "additionalProperties": false,
-  "oneOf": [
-    {"required": ["query"]},
-    {"required": ["trace_id"]}
-  ]
-}
-```
-
-`Bind` rejects other constraints on the whole input object: root references (`$ref`, `$dynamicRef`, `$recursiveRef`),
-`enum`, `const`, `minProperties`, `maxProperties`, `patternProperties`, `propertyNames`, `unevaluatedProperties`,
-`not`, `if`/`then`/`else`, and dependency keywords (`dependentSchemas`, `dependencies`, `dependentRequired`). It also
-rejects composition branches that declare properties, close the object, or otherwise constrain it. These restrictions
-keep the added `datasource` argument from changing the meaning of the plugin's schema. Use handler validation for
-unsupported cross-field rules.
-
-Schemas inside individual properties are not restricted by this guard: nested composition, property-count constraints
-and references to `$defs` remain supported. `toolsettest.Check` enforces the binding restrictions.
+`Bind` rejects constraints on the whole input object, including root `allOf`, `anyOf`, `oneOf`, references, and
+property counts, because adding `datasource` could change their meaning. Check cross-field rules in the handler
+before calling `Env.Datasource`. Individual properties can still use composition and references to `$defs`, e.g.
+Prometheus accepts a string or an array for `match`. `toolsettest.Check` checks the same contract.
 
 ## Example
 

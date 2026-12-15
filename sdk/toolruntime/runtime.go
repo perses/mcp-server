@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package runtime runs the toolsets of the datasource plugins in the MCP server: it adds the datasource argument to
+// Package toolruntime runs the toolsets of the datasource plugins in the MCP server: it adds the datasource argument to
 // their tools, resolves the datasources through the Perses API and gives the tools an HTTP client for the Perses proxy
 // of the datasource, with the Perses credentials.
 package toolruntime
@@ -29,6 +29,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/perses/mcp-server/sdk/toolset"
 	apiClient "github.com/perses/perses/pkg/client/api/v1"
+	"github.com/perses/spec/go/common"
 )
 
 // Option configures a Runtime.
@@ -81,22 +82,38 @@ type Binding struct {
 // its cache of resolved datasources, and the Parse function of the first toolset bound or resolved is the one applied
 // to all of them.
 //
-// The input schema of every tool must be an object schema that rejects the unknown properties (additionalProperties
-// {not: {}} or false), without a datasource property. Declare the arguments in root properties; root allOf, anyOf
-// and oneOf branches may only require those arguments. Other constraints on the whole object are unsupported because
-// adding datasource can change their meaning. Schemas inside properties are unaffected. See sdk/README.md.
+// Each tool must provide a closed *jsonschema.Schema object without a datasource property. Declare arguments in
+// properties and required. Composition and other whole-object constraints belong inside properties, not at the root.
 func (r *Runtime) Bind(ts *toolset.Toolset) ([]Binding, error) {
-	if err := validate(ts); err != nil {
+	if err := validateDatasource(ts); err != nil {
 		return nil, err
 	}
-	res := r.resolverOf(ts)
-	bindings := make([]Binding, 0, len(ts.Tools))
-	for _, tool := range ts.Tools {
-		binding, err := r.bind(ts, res, tool)
-		if err != nil {
-			return nil, fmt.Errorf("toolset %s: tool %s: %w", ts.Name, tool.Definition.Name, err)
+	names := map[string]bool{}
+	schemas := make([]*jsonschema.Schema, len(ts.Tools))
+	for i, tool := range ts.Tools {
+		if tool.Definition == nil || tool.Definition.Name == "" {
+			return nil, fmt.Errorf("toolset %s: tool %d has no name", ts.Name, i)
 		}
-		bindings = append(bindings, binding)
+		name := tool.Definition.Name
+		if names[name] {
+			return nil, fmt.Errorf("toolset %s: duplicate tool %s", ts.Name, name)
+		}
+		names[name] = true
+		if tool.Handler == nil {
+			return nil, fmt.Errorf("toolset %s: tool %s has no handler", ts.Name, name)
+		}
+		schema, err := inputSchema(ts, tool.Definition)
+		if err != nil {
+			return nil, fmt.Errorf("toolset %s: tool %s: %w", ts.Name, name, err)
+		}
+		schemas[i] = schema
+	}
+
+	// A failed bind must not install its parser in the shared resolver.
+	res := r.resolverOf(ts)
+	bindings := make([]Binding, len(ts.Tools))
+	for i, tool := range ts.Tools {
+		bindings[i] = r.bind(res, tool, schemas[i])
 	}
 	return bindings, nil
 }
@@ -109,7 +126,7 @@ func (r *Runtime) Bind(ts *toolset.Toolset) ([]Binding, error) {
 // As in Bind, the toolset is identified by its Name and Kind: Resolve and the tools of the toolsets with the same Name
 // and Kind share their resolver, its cache and the Parse function of the first toolset bound or resolved.
 func (r *Runtime) Resolve(ctx context.Context, ts *toolset.Toolset, ref *toolset.Ref) (toolset.Datasource, error) {
-	if err := validate(ts); err != nil {
+	if err := validateDatasource(ts); err != nil {
 		return nil, err
 	}
 	return r.resolve(ctx, r.resolverOf(ts), ref)
@@ -151,11 +168,7 @@ func (r *Runtime) resolverOf(ts *toolset.Toolset) *resolver {
 	return res
 }
 
-func (r *Runtime) bind(ts *toolset.Toolset, res *resolver, tool toolset.Tool) (Binding, error) {
-	schema, err := inputSchema(ts, tool.Definition)
-	if err != nil {
-		return Binding{}, err
-	}
+func (r *Runtime) bind(res *resolver, tool toolset.Tool, schema *jsonschema.Schema) Binding {
 	bound := *tool.Definition
 	if tool.Definition.Annotations != nil {
 		annotations := *tool.Definition.Annotations
@@ -181,7 +194,7 @@ func (r *Runtime) bind(ts *toolset.Toolset, res *resolver, tool toolset.Tool) (B
 		Tool:     &bound,
 		ReadOnly: bound.Annotations != nil && bound.Annotations.ReadOnlyHint,
 		Register: func(server *mcp.Server) { mcp.AddTool(server, &bound, handler) },
-	}, nil
+	}
 }
 
 // splitDatasource removes the datasource argument from the arguments, validated against the input schema.
@@ -225,8 +238,8 @@ func (e *env) Datasource(ctx context.Context) (toolset.Datasource, error) {
 
 func (e *env) Now() time.Time { return e.runtime.now() }
 
-// validate checks a toolset before binding its tools.
-func validate(ts *toolset.Toolset) error {
+// validateDatasource checks only the fields needed to resolve datasources, independently of the tools.
+func validateDatasource(ts *toolset.Toolset) error {
 	if ts == nil {
 		return errors.New("nil toolset")
 	}
@@ -243,63 +256,47 @@ func validate(ts *toolset.Toolset) error {
 	case ts.Parse == nil:
 		return fmt.Errorf("toolset %s: no Parse function", ts.Name)
 	}
-	names := map[string]bool{}
-	for i, tool := range ts.Tools {
-		if tool.Definition == nil || tool.Definition.Name == "" {
-			return fmt.Errorf("toolset %s: tool %d has no name", ts.Name, i)
-		}
-		if names[tool.Definition.Name] {
-			return fmt.Errorf("toolset %s: duplicate tool %s", ts.Name, tool.Definition.Name)
-		}
-		names[tool.Definition.Name] = true
-		if tool.Handler == nil {
-			return fmt.Errorf("toolset %s: tool %s has no handler", ts.Name, tool.Definition.Name)
-		}
-	}
 	return nil
 }
 
 // inputSchema returns a copy of the input schema of a tool with the datasource argument.
 func inputSchema(ts *toolset.Toolset, tool *mcp.Tool) (*jsonschema.Schema, error) {
-	var schema *jsonschema.Schema
-	switch s := tool.InputSchema.(type) {
-	case nil:
+	input, ok := tool.InputSchema.(*jsonschema.Schema)
+	if !ok && tool.InputSchema != nil {
+		return nil, fmt.Errorf("the input schema has type %T, want *jsonschema.Schema", tool.InputSchema)
+	}
+	if input == nil {
 		return nil, errors.New("no input schema")
-	case *jsonschema.Schema:
-		if s == nil {
-			return nil, errors.New("no input schema")
-		}
-		schema = s.CloneSchemas()
-	default:
-		// Another representation, e.g. a map: decoding it makes a copy.
-		data, err := json.Marshal(s)
-		if err != nil {
-			return nil, fmt.Errorf("invalid input schema: %w", err)
-		}
-		if err = json.Unmarshal(data, &schema); err != nil {
-			return nil, fmt.Errorf("invalid input schema: %w", err)
-		}
-		// e.g. a nil map or a JSON null.
-		if schema == nil {
-			return nil, errors.New("no input schema")
-		}
 	}
-	if schema.Type != "object" {
-		return nil, fmt.Errorf("the input schema has type %q, want object", schema.Type)
+	if input.Type != "object" {
+		return nil, fmt.Errorf("the input schema has type %q, want object", input.Type)
 	}
-	if schema.MinProperties != nil || schema.MaxProperties != nil {
-		// They would count the datasource argument, which the handlers don't receive.
-		return nil, errors.New("the input schema can't have minProperties or maxProperties")
-	}
-	if !closedSchema(schema) {
+	if !closedSchema(input) {
 		return nil, errors.New("the input schema must reject the unknown properties (additionalProperties: {not: {}})")
 	}
-	if _, found := schema.Properties[toolset.DatasourceArgument]; found {
+	if _, found := input.Properties[toolset.DatasourceArgument]; found {
 		return nil, fmt.Errorf("the input schema has a %s property: the runtime adds it", toolset.DatasourceArgument)
 	}
-	if err := checkInputObjectConstraints(schema); err != nil {
-		return nil, err
+	// Adding datasource must not change which combinations of plugin arguments are valid.
+	switch {
+	case input.AllOf != nil || input.AnyOf != nil || input.OneOf != nil:
+		return nil, errors.New("the input schema can't use allOf, anyOf or oneOf at the root")
+	case input.MinProperties != nil || input.MaxProperties != nil:
+		return nil, errors.New("the input schema can't have minProperties or maxProperties")
+	case input.PatternProperties != nil || input.PropertyNames != nil || input.UnevaluatedProperties != nil:
+		return nil, errors.New("declare all input arguments in root properties")
+	case input.DependentRequired != nil || input.DependentSchemas != nil || input.DependencySchemas != nil || input.DependencyStrings != nil:
+		return nil, errors.New("check dependencies between input arguments in the handler")
+	case input.Ref != "" || input.DynamicRef != "" || input.Enum != nil || input.Const != nil || len(input.Extra) > 0,
+		input.Not != nil || input.If != nil || input.Then != nil || input.Else != nil:
+		return nil, errors.New("unsupported constraint on the whole input object: use properties and required")
 	}
+	for _, name := range input.Required {
+		if _, found := input.Properties[name]; !found {
+			return nil, fmt.Errorf("the input schema requires undeclared property %q", name)
+		}
+	}
+	schema := input.CloneSchemas()
 	if schema.Properties == nil {
 		schema.Properties = map[string]*jsonschema.Schema{}
 	}
@@ -309,66 +306,6 @@ func inputSchema(ts *toolset.Toolset, tool *mcp.Tool) (*jsonschema.Schema, error
 		return nil, fmt.Errorf("invalid input schema: %w", err)
 	}
 	return schema, nil
-}
-
-// checkInputObjectConstraints keeps root predicates independent of the injected datasource. It deliberately does not
-// follow property schemas or rewrite composed schemas: only required-only branches are supported on the whole input.
-func checkInputObjectConstraints(schema *jsonschema.Schema) error {
-	data, err := json.Marshal(schema)
-	if err != nil {
-		return fmt.Errorf("invalid input schema: %w", err)
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return fmt.Errorf("invalid input schema: %w", err)
-	}
-	for _, keyword := range []string{
-		"$ref", "$dynamicRef", "$recursiveRef", "enum", "const",
-		"patternProperties", "propertyNames", "unevaluatedProperties",
-		"not", "if", "then", "else", "dependentSchemas", "dependencies", "dependentRequired",
-	} {
-		if _, found := fields[keyword]; found {
-			return fmt.Errorf("input schema root %s is unsupported when adding %s", keyword, toolset.DatasourceArgument)
-		}
-	}
-	checkRequired := func(required []string, location string) error {
-		for _, name := range required {
-			if _, found := schema.Properties[name]; !found {
-				return fmt.Errorf("input schema %s requires %q: only arguments declared in root properties can be required", location, name)
-			}
-		}
-		return nil
-	}
-	if err := checkRequired(schema.Required, "required"); err != nil {
-		return err
-	}
-	for _, composition := range []struct {
-		keyword  string
-		branches []*jsonschema.Schema
-	}{
-		{"allOf", schema.AllOf}, {"anyOf", schema.AnyOf}, {"oneOf", schema.OneOf},
-	} {
-		for i, branch := range composition.branches {
-			location := fmt.Sprintf("%s[%d]", composition.keyword, i)
-			if branch == nil {
-				return fmt.Errorf("input schema %s must be a required-only schema", location)
-			}
-			// Remove the supported keywords from a shallow copy to detect all other constraints, including Extra.
-			rest := *branch
-			rest.Required, rest.Title, rest.Description, rest.Comment = nil, "", "", ""
-			remaining, err := json.Marshal(rest)
-			if err != nil {
-				return fmt.Errorf("invalid input schema %s: %w", location, err)
-			}
-			if string(remaining) != "true" && string(remaining) != "{}" {
-				return fmt.Errorf("input schema %s may only contain required, title, description and $comment; declare arguments in root properties", location)
-			}
-			if err := checkRequired(branch.Required, location); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // closedSchema reports whether an object schema rejects the unknown properties: the arguments that the handlers
@@ -382,13 +319,11 @@ func closedSchema(schema *jsonschema.Schema) bool {
 	return err == nil && (string(additional) == "false" || string(additional) == `{"not":{}}`)
 }
 
-// The constraints of the Perses resource names, as validated by Perses.
+// Mirror common.ValidateID in the MCP schema, including the restrictions on dots.
 const (
-	resourceNamePattern   = "^[a-zA-Z0-9_.-]+$"
+	resourceNamePattern   = `^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$`
 	resourceNameMaxLength = 75
 )
-
-var resourceNameRegexp = regexp.MustCompile(resourceNamePattern)
 
 const toolsetNamePattern = "^[a-z0-9_-]+$"
 
@@ -400,24 +335,12 @@ func validateRef(ref *toolset.Ref) error {
 		return nil
 	}
 	for _, field := range []struct{ name, value string }{{"name", ref.Name}, {"project", ref.Project}} {
-		if err := validateResourceName(field.value); err != nil {
-			return fmt.Errorf("invalid %s.%s %q: %w", toolset.DatasourceArgument, field.name, field.value, err)
+		if field.value == "" {
+			continue
 		}
-	}
-	return nil
-}
-
-// validateResourceName checks an optional resource name: empty, or a valid Perses resource name.
-func validateResourceName(name string) error {
-	switch {
-	case name == "":
-		return nil
-	case len(name) > resourceNameMaxLength:
-		return fmt.Errorf("the name has more than %d characters", resourceNameMaxLength)
-	case name == "." || name == "..":
-		return errors.New(`the name can't be "." or ".."`)
-	case !resourceNameRegexp.MatchString(name):
-		return fmt.Errorf("the name must match %s", resourceNamePattern)
+		if err := common.ValidateID(field.value); err != nil {
+			return fmt.Errorf("invalid %s.%s: %w", toolset.DatasourceArgument, field.name, err)
+		}
 	}
 	return nil
 }
@@ -428,7 +351,7 @@ func DatasourceSchema(ts *toolset.Toolset) *jsonschema.Schema {
 	name := func(description string) *jsonschema.Schema {
 		return &jsonschema.Schema{
 			Type: "string", MinLength: new(1), MaxLength: new(resourceNameMaxLength), Pattern: resourceNamePattern,
-			Not: &jsonschema.Schema{Enum: []any{".", ".."}}, Description: description,
+			Description: description,
 		}
 	}
 	return &jsonschema.Schema{

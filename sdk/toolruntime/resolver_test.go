@@ -343,12 +343,15 @@ func TestResolveRejectsInvalidReferences(t *testing.T) {
 		ref  toolset.Ref
 		want string
 	}{
-		{toolset.Ref{Name: "."}, `invalid datasource.name ".": the name can't be "." or ".."`},
-		{toolset.Ref{Name: ".."}, `invalid datasource.name "..": the name can't be "." or ".."`},
-		{toolset.Ref{Name: "prom", Project: ".."}, `invalid datasource.project "..": the name can't be "." or ".."`},
-		{toolset.Ref{Name: "a/b"}, `invalid datasource.name "a/b": the name must match ^[a-zA-Z0-9_.-]+$`},
-		{toolset.Ref{Project: "a b"}, `invalid datasource.project "a b": the name must match ^[a-zA-Z0-9_.-]+$`},
-		{toolset.Ref{Name: strings.Repeat("a", 76)}, "the name has more than 75 characters"},
+		{toolset.Ref{Name: "."}, "invalid datasource.name"},
+		{toolset.Ref{Name: ".."}, "invalid datasource.name"},
+		{toolset.Ref{Name: "prom", Project: ".."}, "invalid datasource.project"},
+		{toolset.Ref{Name: ".hidden"}, "invalid datasource.name"},
+		{toolset.Ref{Project: "trailing."}, "invalid datasource.project"},
+		{toolset.Ref{Name: "foo..bar"}, "invalid datasource.name"},
+		{toolset.Ref{Name: "a/b"}, "invalid datasource.name"},
+		{toolset.Ref{Project: "a b"}, "invalid datasource.project"},
+		{toolset.Ref{Name: strings.Repeat("a", 76)}, "invalid datasource.name"},
 	} {
 		_, err := rt.Resolve(t.Context(), newToolset(), &tt.ref)
 		if err == nil || !strings.Contains(err.Error(), tt.want) {

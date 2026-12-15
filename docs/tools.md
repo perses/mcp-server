@@ -261,6 +261,9 @@ Use `perses_query_*_datasource` for the other endpoints of Prometheus and for th
 
 ### Default datasource
 
+For Prometheus, Loki and panel tools, `datasource.name` and `datasource.project` must be valid Perses names when
+provided: 1 to 75 ASCII letters, digits, underscores, hyphens or dots. Dots cannot be leading, trailing or consecutive.
+
 The parameter `datasource` of the Prometheus tools is resolved as follows:
 
 - `{name}`: the global datasource `name`; `{name, project}`: the datasource `name` of the project. It must be a
@@ -370,6 +373,7 @@ The tools are a datasource toolset
 | `perses_top_loki_streams` | Rank streams by log entry count | `match` | `datasource`, `since`, `end`, `limit` |
 
 Pass `datasource: {name}` for a global datasource or `datasource: {name, project}` for a project datasource.
+The same [naming rules](#default-datasource) apply as for Prometheus.
 With no name, the tools try a default Loki datasource in the given project, then a global default. If neither is
 set, the tools use the only proxied Loki datasource in scope, or report which datasources you can choose from.
 Each call requires a `LokiDatasource` configured with a proxy.

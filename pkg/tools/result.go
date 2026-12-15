@@ -14,10 +14,8 @@
 package tools
 
 import (
-	"bytes"
-	"encoding/json"
-
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/perses/mcp-server/sdk/toolset"
 )
 
 // TextResult returns a tool result with a single text content block.
@@ -29,27 +27,7 @@ func TextResult(text string) *mcp.CallToolResult {
 	}
 }
 
-// JSONResult encodes v as compact JSON and returns it as a single text content block.
-//
-// HTML escaping is disabled on purpose. By default, encoding/json turns '<', '>' and '&'
-// into \u003c, \u003e and \u0026. Queries rely on these characters (e.g. PromQL
-// `rate(x[5m]) > 0 and y < 1`, or '&' in label values and URLs), and the escaped form is
-// harder for models to read and costs extra tokens.
+// JSONResult encodes v as compact JSON without HTML escaping, like the datasource tools.
 func JSONResult(v any) (*mcp.CallToolResult, error) {
-	text, err := marshalJSON(v)
-	if err != nil {
-		return nil, err
-	}
-	return TextResult(text), nil
-}
-
-// marshalJSON encodes v as compact JSON without HTML escaping. See JSONResult.
-func marshalJSON(v any) (string, error) {
-	var buf bytes.Buffer
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(v); err != nil {
-		return "", err
-	}
-	return string(bytes.TrimSuffix(buf.Bytes(), []byte("\n"))), nil
+	return toolset.JSONResult(v)
 }

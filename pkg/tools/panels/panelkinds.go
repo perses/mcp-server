@@ -23,17 +23,16 @@ import (
 	"time"
 
 	"github.com/perses/mcp-server/sdk/toolset"
+	"github.com/perses/perses/go-sdk/datasource"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 	promDatasource "github.com/perses/plugins/prometheus/sdk/go/datasource"
+	promQuery "github.com/perses/plugins/prometheus/sdk/go/query"
 	"github.com/perses/spec/go/dashboard"
 	"github.com/perses/spec/go/plugin"
 )
 
 const (
 	defaultPanelKind = "TimeSeriesChart"
-	// timeSeriesQueryKind and prometheusQueryKind are the kinds of the panel queries.
-	timeSeriesQueryKind = "TimeSeriesQuery"
-	prometheusQueryKind = "PrometheusTimeSeriesQuery"
 	// installedPanelsTTL is how long the list of the panel plugins installed in Perses is reused.
 	installedPanelsTTL = 5 * time.Minute
 )
@@ -129,7 +128,7 @@ var units = []string{
 
 // buildPanel returns the Perses definition of a panel: the defaults of its kind, its unit, then its spec merged over
 // them. The kind and unit must have been checked.
-func buildPanel(input PanelInput, kind string, datasource toolset.Ref) *dashboard.Panel {
+func buildPanel(input PanelInput, kind string, ref toolset.Ref) *dashboard.Panel {
 	definition := panelKinds[kind]
 	spec := definition.defaults()
 	if input.Unit != "" {
@@ -137,20 +136,21 @@ func buildPanel(input PanelInput, kind string, datasource toolset.Ref) *dashboar
 	}
 	mergeSpec(spec, input.Spec)
 
-	selector := map[string]any{"kind": promDatasource.PluginKind, "name": datasource.Name}
+	selector := datasource.NewStaticSelector(promDatasource.PluginKind, ref.Name)
 	queries := make([]dashboard.Query, 0, len(input.Queries))
 	for _, query := range input.Queries {
-		querySpec := map[string]any{"datasource": selector, "query": query.PromQL}
-		if query.Legend != "" {
-			querySpec["seriesNameFormat"] = query.Legend
+		querySpec := promQuery.PluginSpec{
+			Datasource:       selector,
+			Query:            query.PromQL,
+			SeriesNameFormat: query.Legend,
 		}
 		queries = append(queries, dashboard.Query{
-			Kind: timeSeriesQueryKind,
-			Spec: dashboard.QuerySpec{Plugin: plugin.Plugin{Kind: prometheusQueryKind, Spec: querySpec}},
+			Kind: string(plugin.KindTimeSeriesQuery),
+			Spec: dashboard.QuerySpec{Plugin: plugin.Plugin{Kind: promQuery.PluginKind, Spec: querySpec}},
 		})
 	}
 	return &dashboard.Panel{
-		Kind: "Panel",
+		Kind: string(plugin.KindPanel),
 		Spec: dashboard.PanelSpec{
 			Display: &dashboard.PanelDisplay{Name: input.Title, Description: input.Description},
 			Plugin:  plugin.Plugin{Kind: kind, Spec: spec},
