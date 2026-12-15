@@ -268,33 +268,8 @@ func inputSchema(ts *toolset.Toolset, tool *mcp.Tool) (*jsonschema.Schema, error
 	if input == nil {
 		return nil, errors.New("no input schema")
 	}
-	if input.Type != "object" {
-		return nil, fmt.Errorf("the input schema has type %q, want object", input.Type)
-	}
-	if !closedSchema(input) {
-		return nil, errors.New("the input schema must reject the unknown properties (additionalProperties: {not: {}})")
-	}
-	if _, found := input.Properties[toolset.DatasourceArgument]; found {
-		return nil, fmt.Errorf("the input schema has a %s property: the runtime adds it", toolset.DatasourceArgument)
-	}
-	// Adding datasource must not change which combinations of plugin arguments are valid.
-	switch {
-	case input.AllOf != nil || input.AnyOf != nil || input.OneOf != nil:
-		return nil, errors.New("the input schema can't use allOf, anyOf or oneOf at the root")
-	case input.MinProperties != nil || input.MaxProperties != nil:
-		return nil, errors.New("the input schema can't have minProperties or maxProperties")
-	case input.PatternProperties != nil || input.PropertyNames != nil || input.UnevaluatedProperties != nil:
-		return nil, errors.New("declare all input arguments in root properties")
-	case input.DependentRequired != nil || input.DependentSchemas != nil || input.DependencySchemas != nil || input.DependencyStrings != nil:
-		return nil, errors.New("check dependencies between input arguments in the handler")
-	case input.Ref != "" || input.DynamicRef != "" || input.Enum != nil || input.Const != nil || len(input.Extra) > 0,
-		input.Not != nil || input.If != nil || input.Then != nil || input.Else != nil:
-		return nil, errors.New("unsupported constraint on the whole input object: use properties and required")
-	}
-	for _, name := range input.Required {
-		if _, found := input.Properties[name]; !found {
-			return nil, fmt.Errorf("the input schema requires undeclared property %q", name)
-		}
+	if err := validateInputRoot(input); err != nil {
+		return nil, err
 	}
 	schema := input.CloneSchemas()
 	if schema.Properties == nil {
@@ -306,6 +281,38 @@ func inputSchema(ts *toolset.Toolset, tool *mcp.Tool) (*jsonschema.Schema, error
 		return nil, fmt.Errorf("invalid input schema: %w", err)
 	}
 	return schema, nil
+}
+
+// validateInputRoot checks that adding datasource won't change which combinations of plugin arguments are valid.
+func validateInputRoot(input *jsonschema.Schema) error {
+	if input.Type != "object" {
+		return fmt.Errorf("the input schema has type %q, want object", input.Type)
+	}
+	if !closedSchema(input) {
+		return errors.New("the input schema must reject the unknown properties (additionalProperties: {not: {}})")
+	}
+	if _, found := input.Properties[toolset.DatasourceArgument]; found {
+		return fmt.Errorf("the input schema has a %s property: the runtime adds it", toolset.DatasourceArgument)
+	}
+	switch {
+	case input.AllOf != nil || input.AnyOf != nil || input.OneOf != nil:
+		return errors.New("the input schema can't use allOf, anyOf or oneOf at the root")
+	case input.MinProperties != nil || input.MaxProperties != nil:
+		return errors.New("the input schema can't have minProperties or maxProperties")
+	case input.PatternProperties != nil || input.PropertyNames != nil || input.UnevaluatedProperties != nil:
+		return errors.New("declare all input arguments in root properties")
+	case input.DependentRequired != nil || input.DependentSchemas != nil || input.DependencySchemas != nil || input.DependencyStrings != nil:
+		return errors.New("check dependencies between input arguments in the handler")
+	case input.Ref != "" || input.DynamicRef != "" || input.Enum != nil || input.Const != nil || len(input.Extra) > 0,
+		input.Not != nil || input.If != nil || input.Then != nil || input.Else != nil:
+		return errors.New("unsupported constraint on the whole input object: use properties and required")
+	}
+	for _, name := range input.Required {
+		if _, found := input.Properties[name]; !found {
+			return fmt.Errorf("the input schema requires undeclared property %q", name)
+		}
+	}
+	return nil
 }
 
 // closedSchema reports whether an object schema rejects the unknown properties: the arguments that the handlers
