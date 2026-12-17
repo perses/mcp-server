@@ -236,7 +236,7 @@ func TestBuildInstructionsOfTheToolsets(t *testing.T) {
 		t.Errorf("instructions without the tool of the steps:\n%s", got)
 	}
 	want := "Perses is an open-source observability dashboard tool. This server gives access to Perses resources.\n\n" +
-		"To answer questions about monitored systems (metrics):\n" +
+		"To answer questions about monitored systems:\n" +
 		"1. Datasource: use the same `datasource` for discovery and queries.\n" +
 		"2. Read with `perses_read_test`.\n" +
 		"3. Read with `perses_read_test`.\n"

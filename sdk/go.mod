@@ -1,11 +1,11 @@
 module github.com/perses/mcp-server/sdk
 
-go 1.27.3
+go 1.27.2
 
 require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/perses/perses v0.55.0
+	github.com/perses/perses v0.55.1-0.20261026072743-c4a2e03ca959
 	github.com/perses/spec v0.3.0
 	github.com/segmentio/encoding v0.5.4
 )

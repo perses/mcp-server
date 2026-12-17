@@ -24,7 +24,7 @@ import (
 	"github.com/perses/mcp-server/pkg/tools"
 )
 
-var updateGolden = flag.Bool("update", false, "update the golden files of the instructions")
+var updateGolden = flag.Bool("update", false, "update the golden files (instructions and tool surface)")
 
 // toolNameRegexp matches the tool names of the instructions: buildInstructions always formats them as code.
 var toolNameRegexp = regexp.MustCompile("`(perses_[a-z_]+)`")

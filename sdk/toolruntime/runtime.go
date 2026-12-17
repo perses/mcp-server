@@ -280,7 +280,8 @@ func inputSchema(ts *toolset.Toolset, tool *mcp.Tool) (*jsonschema.Schema, error
 		schema.Properties = map[string]*jsonschema.Schema{}
 	}
 	schema.Properties[toolset.DatasourceArgument] = DatasourceSchema(ts)
-	// The server resolves the schema when the tool is registered, and panics when it is invalid.
+	// Resolve the schema here because mcp.AddTool panics on invalid schemas. It can also panic on invalid
+	// x-mcp-header annotations on properties. Bind doesn't check those annotations; toolsets must omit them.
 	if _, err := schema.Resolve(&jsonschema.ResolveOptions{ValidateDefaults: true}); err != nil {
 		return nil, fmt.Errorf("invalid input schema: %w", err)
 	}

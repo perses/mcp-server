@@ -76,7 +76,7 @@ func buildInstructions(toolsets []*toolset.Toolset, registered []*tools.Tool) st
 			"returns statistics of the series, and clients that support MCP Apps display the panels.",
 			panels.RenderPanelsToolName))
 	}
-	b.WriteString("\nTo answer questions about monitored systems (metrics):\n")
+	b.WriteString("\nTo answer questions about monitored systems:\n")
 	for i, step := range steps {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, step)
 	}
