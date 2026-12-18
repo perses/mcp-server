@@ -61,7 +61,9 @@ jobs:
       - name: Select the server tags for goreleaser
         # The repository also has the tags sdk/vX.Y.Z of the sdk module: only the server tags must be used by goreleaser.
         run: |
-          if ! current="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null)"; then
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == v* ]]; then
+            current="${GITHUB_REF_NAME}"
+          elif ! current="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null)"; then
             exit 0
           fi
           echo "GORELEASER_CURRENT_TAG=${current}" >> "${GITHUB_ENV}"
