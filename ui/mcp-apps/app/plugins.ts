@@ -31,7 +31,7 @@ interface BundledModule {
 
 /**
  * The plugin modules bundled in the view: the Prometheus datasource and queries, and the panels that display time
- * series queries. Keep the panels in sync with panelKinds in pkg/tools/prometheus/panelkinds.go.
+ * series queries. Keep the panels in sync with panelKinds in pkg/tools/panels/panelkinds.go.
  */
 const modules: BundledModule[] = [
   prometheus,

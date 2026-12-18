@@ -4,7 +4,8 @@ GOCI ?= golangci-lint
 COMMIT := $(shell git rev-parse HEAD)
 DATE := $(shell date +%Y-%m-%d)
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# Only the server tags vX.Y.Z: the repository also has the tags sdk/vX.Y.Z of the sdk module.
+VERSION ?= $(shell git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo dev)
 PKG_LDFLAGS := github.com/prometheus/common/version
 LDFLAGS := -s -w -X ${PKG_LDFLAGS}.Version=${VERSION} -X ${PKG_LDFLAGS}.Revision=${COMMIT} -X ${PKG_LDFLAGS}.BuildDate=${DATE} -X ${PKG_LDFLAGS}.Branch=${BRANCH}
 
@@ -44,7 +45,8 @@ cross-release: checkmcpapps generate-goreleaser
 .PHONY: checkstyle
 checkstyle:
 	@echo ">> checking Go code style"
-	$(GOCI) run --timeout 5m		
+	$(GOCI) run --timeout 5m
+	cd sdk && $(GOCI) run --timeout 5m
 
 .PHONY: checkformat
 checkformat:
@@ -55,12 +57,14 @@ checkformat:
 checkunused:
 	@echo ">> running check for unused/missing packages in go.mod"
 	go mod tidy
-	@git diff --exit-code -- go.sum go.mod
+	cd sdk && go mod tidy
+	@git diff --exit-code -- go.sum go.mod sdk/go.sum sdk/go.mod
 	
 .PHONY: test
 test:
 	@echo ">> running all tests"
-	$(GO) test -count=1 -v ./...	
+	$(GO) test -count=1 -v ./...
+	cd sdk && $(GO) test -count=1 -v ./...
 
 # Installs the dependencies of the views once, again only when package-lock.json changed: npm ci writes
 # node_modules/.package-lock.json.

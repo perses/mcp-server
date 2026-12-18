@@ -199,6 +199,8 @@ These read-only tools discover and query the metrics of the Prometheus datasourc
 `perses_query_*_datasource` (credentials injected by Perses, `allowedEndpoints` enforced), but return compact JSON
 instead of the raw response: a range query over 6 hours returning 61 series is about 3 KB with
 `perses_query_prometheus` (top 20 series, statistics) and 240 KB with `perses_query_global_datasource` (raw points).
+The tools are a datasource toolset
+([`pkg/tools/prometheus/mcptools`](../pkg/tools/prometheus/mcptools)).
 
 | Tool                                    | Description                                              | Required parameters | Optional parameters                                                                       |
 |-----------------------------------------|----------------------------------------------------------|---------------------|-------------------------------------------------------------------------------------------|
@@ -258,6 +260,9 @@ and `step` to range queries only: the other combinations are errors.
 Use `perses_query_*_datasource` for the other endpoints of Prometheus and for the other kinds of datasources.
 
 ### Default datasource
+
+For Prometheus, Loki and panel tools, `datasource.name` and `datasource.project` must be valid Perses names when
+provided: 1 to 75 ASCII letters, digits, underscores, hyphens or dots. Dots cannot be leading, trailing or consecutive.
 
 The parameter `datasource` of the Prometheus tools is resolved as follows:
 
@@ -358,6 +363,8 @@ Resource: `loki`
 
 The Loki tools use the Perses datasource proxy and are available in read-only mode. Perses applies the datasource's
 allowed endpoints and supplies its configured credentials to Loki.
+The tools are a datasource toolset
+([`pkg/tools/loki/mcptools`](../pkg/tools/loki/mcptools)).
 
 | Tool | Description | Required parameters | Optional parameters |
 |------|-------------|---------------------|---------------------|
@@ -366,6 +373,7 @@ allowed endpoints and supplies its configured credentials to Loki.
 | `perses_top_loki_streams` | Rank streams by log entry count | `match` | `datasource`, `since`, `end`, `limit` |
 
 Pass `datasource: {name}` for a global datasource or `datasource: {name, project}` for a project datasource.
+The same [naming rules](#default-datasource) apply as for Prometheus.
 With no name, the tools try a default Loki datasource in the given project, then a global default. If neither is
 set, the tools use the only proxied Loki datasource in scope, or report which datasources you can choose from.
 Each call requires a `LokiDatasource` configured with a proxy.

@@ -162,7 +162,8 @@ ignored. The MCP server refuses to start if a name is unknown.
 ### Perses_Server Config
 
 ```yaml
-# The URL of Perses.
+# The URL of Perses, without user info, query or fragment: the credentials are configured with an authentication
+# method below, e.g. basic_auth instead of https://user:password@perses.example.com.
 [ url: <url> | default = "http://localhost:8080" ]
 
 # The authentication to Perses. At most one of the following methods can be configured.
@@ -176,7 +177,9 @@ ignored. The MCP server refuses to start if a name is unknown.
 # The TLS configuration used to connect to Perses.
 [ tls_config: <TLS config> ]
 
-# Additional HTTP headers sent with every request to Perses.
+# Additional HTTP headers for requests to Perses. For datasource queries,
+# these are defaults: explicit non-empty request headers take precedence,
+# except for Authorization, which is managed by the Perses client.
 [ headers:
     [ <string>: <string> ... ] ]
 ```
