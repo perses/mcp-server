@@ -201,10 +201,13 @@ func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	outgoing.URL = target
 	// The Host header is the host of the URL.
 	outgoing.Host = ""
-	// The requests are sent with the Perses credentials only, as the raw proxy tools do.
+	// Use Perses authorization and treat the other configured headers as defaults so that
+	// the datasource client can set the Content-Type to match its request body.
 	outgoing.Header.Del("Authorization")
 	for key, value := range d.headers {
-		outgoing.Header.Set(key, value)
+		if outgoing.Header.Get(key) == "" {
+			outgoing.Header.Set(key, value)
+		}
 	}
 	// #nosec G704 -- the URL is built above from the URL of the proxy of the datasource on the configured Perses.
 	resp, err := d.client.Do(outgoing)

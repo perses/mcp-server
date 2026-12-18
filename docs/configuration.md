@@ -177,7 +177,9 @@ ignored. The MCP server refuses to start if a name is unknown.
 # The TLS configuration used to connect to Perses.
 [ tls_config: <TLS config> ]
 
-# Additional HTTP headers sent with every request to Perses.
+# Additional HTTP headers for requests to Perses. For datasource queries,
+# these are defaults: explicit non-empty request headers take precedence,
+# except for Authorization, which is managed by the Perses client.
 [ headers:
     [ <string>: <string> ... ] ]
 ```

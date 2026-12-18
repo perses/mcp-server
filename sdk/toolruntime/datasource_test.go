@@ -136,6 +136,48 @@ func TestDatasourceReplacesTheAuthorizationOfTheRequests(t *testing.T) {
 	}
 }
 
+func TestDatasourceHeaderDefaults(t *testing.T) {
+	for _, tt := range []struct {
+		name, contentType, custom string
+		explicit                  bool
+	}{
+		{"defaults", "application/json", "configured", false},
+		{"explicit", "application/x-www-form-urlencoded", "tool", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			perses := &toolsettest.Perses{
+				Datasources: []toolsettest.Datasource{{Name: "metrics", Kind: testKind, PluginSpec: proxied}},
+				Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if len(r.Header.Values("Authorization")) != 0 {
+						t.Error("unexpected tool authorization")
+					}
+					if got := r.Header.Get("Content-Type"); got != tt.contentType {
+						t.Errorf("Content-Type = %q, want %q", got, tt.contentType)
+					}
+					if got := r.Header.Get("X-Custom"); got != tt.custom {
+						t.Errorf("X-Custom = %q, want %q", got, tt.custom)
+					}
+					w.WriteHeader(http.StatusNoContent)
+				}),
+			}
+			rest := toolsettest.NewRESTClient(t, perses)
+			rest.Headers = map[string]string{"Content-Type": "application/json", "X-Custom": "configured"}
+			ds := resolve(t, apiClient.NewWithClient(rest), toolset.Ref{Name: "metrics"})
+			req := newRequest(t, ds.URL("api/v1/query").String())
+			req.Header.Set("Authorization", "Bearer tool")
+			if tt.explicit {
+				req.Header.Set("Content-Type", tt.contentType)
+				req.Header.Set("X-Custom", tt.custom)
+			}
+			resp, err := ds.HTTPClient().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+		})
+	}
+}
+
 func TestDatasourceURLEscapesThePath(t *testing.T) {
 	perses := &toolsettest.Perses{Datasources: []toolsettest.Datasource{{Name: "logs", Kind: testKind, PluginSpec: proxied}}}
 	datasource := resolve(t, toolsettest.NewClient(t, perses), toolset.Ref{Name: "logs"})

@@ -160,6 +160,34 @@ func TestNewAPIAppendsTheProxyPathToTheBasePath(t *testing.T) {
 	}
 }
 
+func TestQueryPreservesFormContentType(t *testing.T) {
+	rest := toolsettest.NewRESTClient(t, &toolsettest.Perses{
+		Datasources: []toolsettest.Datasource{{Name: ref.Name, Kind: promDatasource.PluginKind, PluginSpec: map[string]any{"proxy": json.RawMessage(proxySpec)}}},
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+				t.Errorf("expected a form POST, got %s %q", r.Method, r.Header.Get("Content-Type"))
+			}
+			if err := r.ParseForm(); err != nil || r.PostForm.Get("query") != "up" {
+				t.Errorf("unexpected query form: %v, %v", r.PostForm, err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`))
+		}),
+	})
+	rest.Headers["content-type"] = "application/json"
+	ds, err := toolruntime.New(apiClient.NewWithClient(rest)).Resolve(t.Context(), testToolset(), &ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	promAPI, err := client.NewAPI(ds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := promAPI.Query(t.Context(), "up", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAPIError(t *testing.T) {
 	if err := client.APIError(ref, toolset.ErrResponseTooLarge); !errors.Is(err, client.ErrTooMuchData) {
 		t.Errorf("APIError(too large) = %v", err)
