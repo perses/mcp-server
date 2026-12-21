@@ -20,7 +20,7 @@ import { bundledPanelKinds } from './plugins';
 
 describe('bundledPanelKinds', () => {
   it('are the panel kinds accepted by perses_render_panels', () => {
-    const goSource = readFileSync(resolve(import.meta.dirname, '../../../pkg/tools/prometheus/panelkinds.go'), 'utf8');
+    const goSource = readFileSync(resolve(import.meta.dirname, '../../../pkg/tools/panels/panelkinds.go'), 'utf8');
     const panelKinds = goSource.slice(goSource.indexOf('var panelKinds = '), goSource.indexOf('\n}\n', goSource.indexOf('var panelKinds = ')));
     const goKinds = [...panelKinds.matchAll(/^\t"(\w+)": \{$/gm)].map((match) => match[1]).sort();
     expect(goKinds.length).toBeGreaterThan(0);

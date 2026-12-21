@@ -14,6 +14,7 @@
 package permcp
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -79,6 +80,12 @@ func (c *Config) Verify() error {
 	if c.PersesServer.URL == nil {
 		c.PersesServer.URL = common.MustParseURL("http://localhost:8080")
 	}
+	// The URL is part of the tool errors and of the links sent to the MCP client: it can't carry credentials. The error
+	// doesn't quote it, as it may contain a secret.
+	if u := c.PersesServer.URL.URL; u != nil && (u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "") {
+		return errors.New("invalid perses client configuration: the url must not contain user info, a query or a " +
+			"fragment: configure the credentials with an authentication method, e.g. basic_auth or authorization")
+	}
 
 	if c.ListenAddress == "" {
 		c.ListenAddress = ":8000"
@@ -97,7 +104,8 @@ func (c *Config) Verify() error {
 }
 
 func (c *Config) validateAllowedResources() error {
-	validSet := set.New(tools.ValidResources...)
+	valid := validResources()
+	validSet := set.New(valid...)
 	var invalid []string
 	for _, rs := range c.AllowedResources {
 		if !validSet.Contains(tools.Resource(rs)) {
@@ -106,8 +114,8 @@ func (c *Config) validateAllowedResources() error {
 	}
 
 	if len(invalid) > 0 {
-		validNames := make([]string, len(tools.ValidResources))
-		for i, r := range tools.ValidResources {
+		validNames := make([]string, len(valid))
+		for i, r := range valid {
 			validNames[i] = string(r)
 		}
 		return fmt.Errorf("invalid resource(s): %s. Valid resources are: %s",
