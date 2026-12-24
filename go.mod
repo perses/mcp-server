@@ -3,12 +3,12 @@ module github.com/perses/mcp-server
 go 1.27.3
 
 require (
-	github.com/google/jsonschema-go v0.4.3
-	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/perses/common v0.34.0
+	github.com/google/jsonschema-go v0.4.4
+	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/perses/common v0.35.0
 	github.com/perses/mcp-server/sdk v0.1.0
 	github.com/perses/perses v0.55.1-0.20261026072743-c4a2e03ca959
-	github.com/perses/plugins/prometheus v0.59.1
+	github.com/perses/plugins/prometheus v0.59.2
 	github.com/perses/spec v0.3.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.74.0
@@ -72,7 +72,7 @@ require (
 	github.com/kevinburke/ssh_config v1.2.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/labstack/echo/v4 v4.16.3 // indirect
-	github.com/labstack/echo/v5 v5.4.4 // indirect
+	github.com/labstack/echo/v5 v5.4.7 // indirect
 	github.com/labstack/gommon v0.5.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
