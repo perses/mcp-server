@@ -15,7 +15,7 @@
     "@emotion/styled": "11.14.1",
     "@hookform/resolvers": "5.9.2",
     "@modelcontextprotocol/client": "2.4.0",
-    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/core": "2.5.0",
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@mui/material": "6.5.0",
     "@perses-dev/bar-chart-plugin": "0.14.2",
